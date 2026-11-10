@@ -26,7 +26,8 @@ struct LogPaymentIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let value = WalletStore.amount(amount)
         let saved = await MainActor.run {
-            WalletStore.shared.add(merchant: merchant, amount: value, card: card, source: .tap)
+            WalletStore.shared.reloadSaved()
+            return WalletStore.shared.add(merchant: merchant, amount: value, card: card, source: .tap)
         }
         await TapNotifier.saved(saved)
         return .result(dialog: saved.cents == 0 ? "Saved \(saved.merchant). Open Little Wallet to add the amount."

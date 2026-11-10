@@ -184,4 +184,22 @@ final class WalletTests: XCTestCase {
         store.setPrice(19.25, line: whole.id, in: whole.id)
         XCTAssertEqual(store.transaction(whole.id)?.amount ?? 0, 19.25, accuracy: 0.001, "a one-line payment changes its amount")
     }
+
+    /// The Apple Pay automation saves from its own copy of the app; the open app must not write over that tap.
+    func testATapSavedElsewhereSurvivesTheOpenAppSaving() {
+        let name = "wallet-two-copies-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let open = WalletStore(defaults: defaults)
+        let old = open.add(merchant: "Uber", amount: 18, source: .manual)
+
+        let automation = WalletStore(defaults: defaults)
+        automation.add(merchant: "Chipotle Mexican Grill", amount: 9.44, card: "Apple Card", source: .tap)
+
+        open.add(merchant: "Target", amount: 12, source: .manual)
+        open.delete(old.id)
+        XCTAssertEqual(Set(WalletStore(defaults: defaults).transactions.map(\.merchant)), ["Chipotle Mexican Grill", "Target"])
+        XCTAssertNotNil(open.lastTapAt)
+        XCTAssertEqual(open.reloadSaved(), 0, "nothing left to pick up, and the deleted one stays deleted")
+    }
 }

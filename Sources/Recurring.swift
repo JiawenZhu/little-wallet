@@ -115,7 +115,7 @@ extension WalletStore {
     }
 
     /// Changes a repeating payment from the next one on; payments already added stay as they were.
-    func updateRecurring(_ bill: Recurring) {
+    func updateRecurring(_ bill: Recurring, now: Date = .now) {
         guard let index = recurring.firstIndex(where: { $0.id == bill.id }) else { return }
         let old = recurring[index]
         var bill = bill
@@ -128,7 +128,7 @@ extension WalletStore {
         }
         recurring[index] = bill
         saveRecurring()
-        logDueRecurring()
+        logDueRecurring(now: now)
     }
 
     /// Stops it coming back. Payments already added are kept.

@@ -78,7 +78,7 @@ final class RecurringTests: XCTestCase {
         var bill = wallet.startRecurring(Recurring(merchant: "Internet", amount: 60, start: day(2026, 11, 1)), now: now)
         bill.amount = 70
         bill.every = .monthly
-        wallet.updateRecurring(bill)
+        wallet.updateRecurring(bill, now: now)
         wallet.logDueRecurring(now: day(2026, 12, 2))
         XCTAssertEqual(wallet.transactions.map(\.amount), [70, 60])
     }
@@ -88,7 +88,8 @@ final class RecurringTests: XCTestCase {
         let now = day(2026, 11, 9)
         var bill = wallet.startRecurring(Recurring(merchant: "Cleaner", amount: 90, start: day(2026, 11, 2)), now: now)
         bill.every = .weekly
-        wallet.updateRecurring(bill)
+        // Changed before Nov 9's payment is due.
+        wallet.updateRecurring(bill, now: day(2026, 11, 8))
         // Nov 2 was added; weekly from Nov 2 the next is Nov 9.
         XCTAssertEqual(wallet.recurring.first?.next, day(2026, 11, 9))
     }

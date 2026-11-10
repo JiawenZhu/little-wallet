@@ -92,6 +92,8 @@ final class WalletStore: ObservableObject {
     private let tapKey = "little-wallet-last-tap-v1"
     private let recurringKey = "little-wallet-recurring-v1"
     private let defaults: UserDefaults
+    /// Payments deleted here, so a merge with what's saved doesn't bring them back.
+    private var removed: Set<UUID> = []
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -162,6 +164,7 @@ final class WalletStore: ObservableObject {
     }
 
     func delete(_ id: UUID) {
+        removed.insert(id)
         transactions.removeAll { $0.id == id }
         ReceiptVault.remove(id)
         save()
@@ -260,7 +263,24 @@ final class WalletStore: ObservableObject {
         if let data = try? JSONEncoder().encode(recurring) { defaults.set(data, forKey: recurringKey) }
     }
 
+    /// Picks up payments another copy of the app saved. The Apple Pay automation runs Save Payment in its own
+    /// process, so the open app's list can be missing that tap; without this, the next save here wrote over it.
+    /// Returns how many were new.
+    @discardableResult
+    func reloadSaved() -> Int {
+        defaults.synchronize()
+        if let saved = defaults.object(forKey: tapKey) as? Date, saved > (lastTapAt ?? .distantPast) { lastTapAt = saved }
+        guard let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode([Payment].self, from: data) else { return 0 }
+        let known = Set(transactions.map(\.id))
+        let missing = saved.filter { !known.contains($0.id) && !removed.contains($0.id) }
+        guard !missing.isEmpty else { return 0 }
+        transactions.append(contentsOf: missing)
+        transactions.sort { $0.date > $1.date }
+        return missing.count
+    }
+
     private func save() {
+        reloadSaved()
         if let data = try? JSONEncoder().encode(transactions) { defaults.set(data, forKey: key) }
     }
 }
