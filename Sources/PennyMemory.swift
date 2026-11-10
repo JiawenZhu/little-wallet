@@ -36,6 +36,15 @@ struct PennyContext: Equatable, Codable {
     var people: [String] = []
     var action: Action?
     var updated: Date?
+    /// An action Penny asked a question about ("Who should I refund?"), so "Sam", "5" or "ok" finish it.
+    var pending: Action?
+    var pendingAt: Date?
+
+    /// The half-finished action, while it's still fresh.
+    var waiting: Action? {
+        guard let pending, let pendingAt, Date.now.timeIntervalSince(pendingAt) < 15 * 60 else { return nil }
+        return pending
+    }
 
     /// Keeps what an answer was about.
     mutating func absorb(_ intent: AskIntent, answer: Insight) {

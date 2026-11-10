@@ -137,6 +137,9 @@ struct AskView: View {
                         .padding(.horizontal, -16)
                     DriftingChips(questions: Array(suggestions.dropFirst(half)), speed: -16, ask: ask)
                         .padding(.horizontal, -16)
+                    Text("PayPal & Venmo — just tap").font(.caption.weight(.bold)).foregroundStyle(Theme.secondary)
+                        .textCase(.uppercase).padding(.leading, 4).padding(.top, 8)
+                    PennyQuickActions(ask: ask)
                 }
                 .padding(.top, 6)
                 .transition(.opacity)
@@ -207,7 +210,7 @@ struct AskView: View {
             start(question)
             return after(.milliseconds(500)) { finish(answer) }
         }
-        if PennyPlanner.isAction(question, context: chat.context) { return act(question, request: question) }
+        if PennyPlanner.isAction(question, context: chat.context, people: PennyPlanner.knownPeople(splits).map(\.name)) { return act(question, request: question) }
         let analyst = self.analyst
         if let (intent, answer) = chat.budgetCheck(question, analyst: analyst) {
             start(question)
@@ -403,7 +406,9 @@ private struct PennyReply: View {
                     .font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
                     .padding(.leading, 44)
             }
-            if !insight.followUps.isEmpty {
+            if !insight.followUps.isEmpty, insight.followUps.allSatisfy(\.isChoice) {
+                ChoiceBox(choices: insight.followUps, ask: ask).padding(.leading, 40)
+            } else if !insight.followUps.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(insight.followUps) { question in
@@ -466,6 +471,131 @@ private struct PennyReply: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
         .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// Penny drops a box of choices into the chat: tap one and she carries on. Nothing is sent from here — a tap only
+/// lays out the next step, and money moves only from the card you confirm.
+struct ChoiceBox: View {
+    let choices: [AskQuestion]
+    let ask: (AskQuestion) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var landed = false
+    @State private var picked: String?
+    @State private var taps = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("📦").font(.system(size: 18))
+                Text(picked == nil ? "Tap one" : "Got it!").font(.system(.subheadline, design: .rounded).weight(.heavy))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Text("Nothing is sent yet").font(.caption2.weight(.semibold)).foregroundStyle(Theme.secondary)
+            }
+            .padding(.horizontal, 4)
+            ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
+                tile(choice)
+                    .opacity(landed ? 1 : 0)
+                    .offset(y: landed ? 0 : -14)
+                    .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.7).delay(0.15 + 0.07 * Double(index)), value: landed)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: "#FFF4E2"))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color(hex: "#E8B98A"), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+                .shadow(color: Color(hex: "#C98A55").opacity(0.18), radius: 12, y: 6)
+        )
+        .rotationEffect(.degrees(landed || reduceMotion ? 0 : -4), anchor: .topLeading)
+        .offset(y: landed || reduceMotion ? 0 : -40)
+        .scaleEffect(landed || reduceMotion ? 1 : 0.92, anchor: .top)
+        .animation(.spring(response: 0.55, dampingFraction: 0.62), value: landed)
+        .sensoryFeedback(.selection, trigger: taps)
+        .onAppear { landed = true }
+    }
+
+    private func tile(_ choice: AskQuestion) -> some View {
+        let chosen = picked == choice.id
+        return Button {
+            guard picked == nil else { return }
+            taps += 1
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { picked = choice.id }
+            Task {
+                try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 260))
+                ask(choice)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                avatar(choice)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(choice.who ?? choice.text).font(.system(.body, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    if let detail = choice.detail {
+                        Text(detail).font(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 6)
+                Text(chosen ? "✓" : choice.action ?? "Tap").font(.subheadline.weight(.heavy)).foregroundStyle(.white)
+                    .padding(.horizontal, 12).frame(minWidth: 44).frame(height: 32)
+                    .background(chosen ? Color(hex: "#5E8B4A") : Theme.accent, in: Capsule())
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(chosen ? Color(hex: "#5E8B4A") : Theme.line, lineWidth: chosen ? 2 : 1))
+            .scaleEffect(chosen ? 1.03 : 1)
+            .opacity(picked == nil || chosen ? 1 : 0.45)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(picked != nil && !chosen)
+        .accessibilityLabel(choice.text + (choice.detail.map { ", \($0)" } ?? ""))
+    }
+
+    @ViewBuilder
+    private func avatar(_ choice: AskQuestion) -> some View {
+        if let who = choice.who {
+            Text(String(who.prefix(1)).uppercased()).font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(SplitPerson.fill(SplitPerson.colors(for: choice.color ?? 1)), in: Circle())
+        } else {
+            Text(choice.icon ?? choice.emoji).font(.system(size: 22))
+                .frame(width: 40, height: 40).background(Color(hex: "#FBE7CF"), in: Circle())
+        }
+    }
+}
+
+/// Springs down a little under the finger.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// The PayPal and Venmo things Penny can do, as four tiles on her first screen.
+struct PennyQuickActions: View {
+    let ask: (AskQuestion) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            ForEach(PennyPlanner.menu) { action in
+                Button { ask(action) } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(action.icon ?? action.emoji).font(.system(size: 26))
+                        Text(action.text).font(.system(.subheadline, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.leading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Text(action.detail ?? "").font(.caption2).foregroundStyle(Theme.secondary).lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+                    .padding(12)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.line))
+                }
+                .buttonStyle(PressableStyle())
+            }
+        }
     }
 }
 
@@ -570,6 +700,12 @@ struct DriftingChips: View {
 }
 
 extension AskQuestion {
+    /// Something to do that Penny shows in her box, not a question chip.
+    var isChoice: Bool {
+        if case .act = intent { return action != nil }
+        return false
+    }
+
     /// A friendly picture for the chip.
     var emoji: String {
         switch intent {

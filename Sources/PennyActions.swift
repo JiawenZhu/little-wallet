@@ -62,11 +62,78 @@ struct PennyPlan: Identifiable, Equatable {
 /// Reads requests like "remind everyone who hasn't paid", "invoice Sam $45 for the Airbnb", "refund Jing $5"
 /// or "pay Sam and Jing back $20 for the tickets" with plain rules, and lays out exactly what would happen.
 enum PennyPlanner {
-    static func isAction(_ raw: String) -> Bool { kind(of: raw.lowercased()) != nil }
+    static func isAction(_ raw: String) -> Bool { kind(of: normalized(raw)) != nil }
 
-    /// Also "make it $30" and "same for Alex" right after a plan.
-    static func isAction(_ raw: String, context: PennyContext) -> Bool {
-        isAction(raw) || (context.action != nil && isChange(raw.lowercased()))
+    /// Also "make it $30" and "same for Alex" right after a plan, and the answer to a question Penny just asked
+    /// ("Who should I refund?" → "Sam", "the $40 one", "ok").
+    static func isAction(_ raw: String, context: PennyContext, people: [String] = []) -> Bool {
+        if isAction(raw) || (context.action != nil && isChange(normalized(raw))) { return true }
+        guard context.waiting != nil else { return false }
+        return answersPending(normalized(raw), people: people)
+    }
+
+    /// Whether a message reads as the answer to Penny's question rather than a new one.
+    static func answersPending(_ text: String, people: [String]) -> Bool {
+        if isCancel(text) || isYes(text) { return true }
+        if text.contains("?") || text.hasPrefix("how ") || text.hasPrefix("what ") || text.hasPrefix("where ") { return false }
+        if amount(in: text) != nil { return true }
+        return people.contains { mentions($0, in: text) }
+    }
+
+    static func isYes(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        return ["ok", "okay", "k", "yes", "yeah", "yep", "sure", "please", "go ahead", "do it", "ok please", "yes please", "show me", "which ones", "any", "the last one", "the latest one", "the most recent one"].contains(t)
+    }
+
+    static func isCancel(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        return ["no", "nope", "cancel", "never mind", "nevermind", "stop", "forget it", "not now", "no thanks"].contains(t)
+    }
+
+    // MARK: - Forgiving words
+
+    /// The action words Penny understands, and how far a typo or a mis-heard word may be from them.
+    private static let verbs: [(word: String, distance: Int)] = [("refund", 2), ("invoice", 2), ("remind", 1), ("reimburse", 2)]
+
+    /// Lowercases and fixes what typing and dictation get wrong: "Rebound Sam" and "re fund Sam" mean "refund
+    /// Sam", "in voice" is "invoice", and a bare "5" after an action word is "$5".
+    static func normalized(_ raw: String) -> String {
+        var text = raw.lowercased().replacingOccurrences(of: "’", with: "'")
+        for (from, to) in [("re fund", "refund"), ("re-fund", "refund"), ("in voice", "invoice"), ("re mind", "remind"),
+                           ("money back", "refund"), ("send back", "refund"), ("send it back", "refund"), ("return the money", "refund"),
+                           ("return his money", "refund"), ("return her money", "refund"), ("return their money", "refund")] {
+            text = text.replacingOccurrences(of: from, with: to)
+        }
+        // Word by word: a near miss of an action word becomes that word.
+        let words = text.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
+            let core = word.trimmingCharacters(in: .punctuationCharacters)
+            guard core.count >= 5, core.allSatisfy(\.isLetter), !verbs.contains(where: { $0.word == core }) else { return String(word) }
+            let close = verbs.map { ($0.word, distance(core, $0.word), $0.distance) }.filter { $0.1 <= $0.2 }.min { $0.1 < $1.1 }
+            return close.map { word.replacingOccurrences(of: core, with: $0.0) } ?? String(word)
+        }
+        text = words.joined(separator: " ")
+        text = text.replacingOccurrences(of: "reimburse", with: "pay back")
+        // "refund jing 5" → "$5", when no amount is written another way.
+        if amount(in: text) == nil, let range = text.range(of: #"(?<![\w.$])\d{1,6}(\.\d{1,2})?(?![\w.%])"#, options: .regularExpression) {
+            text.replaceSubrange(range, with: "$" + text[range])
+        }
+        return text
+    }
+
+    /// Levenshtein distance, for typos.
+    static func distance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        var row = Array(0...b.count)
+        for i in 1...max(1, a.count) where !a.isEmpty {
+            var previous = row[0]
+            row[0] = i
+            for j in 1...max(1, b.count) where !b.isEmpty {
+                let saved = row[j]
+                row[j] = min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] == b[j - 1] ? 0 : 1))
+                previous = saved
+            }
+        }
+        return a.isEmpty ? b.count : row[b.count]
     }
 
     private static func isChange(_ text: String) -> Bool {
@@ -81,8 +148,19 @@ enum PennyPlanner {
     /// Answers with the conversation in mind, and remembers who and what the plan was about.
     @MainActor
     static func reply(to raw: String, splits: SplitService, paypal: PayPalLink, context: inout PennyContext) -> Insight {
-        let text = raw.lowercased()
+        var text = normalized(raw)
         var request = raw
+        // Finishing what Penny just asked about: "Sam", "$5", "ok" or "never mind".
+        if let waiting = context.waiting, kind(of: text) == nil {
+            context.pending = nil
+            if isCancel(text) { return Insight(text: "No problem — nothing was sent.") }
+            let verb = ["invoice": "invoice", "refund": "refund", "payout": "pay back", "remind": "remind"][waiting.kind] ?? "refund"
+            let said = isYes(text) ? "" : " " + raw.trimmingCharacters(in: .whitespaces)
+            let dollars = waiting.cents.map { String(format: " $%.2f", Double($0) / 100) } ?? ""
+            request = verb + (waiting.names.isEmpty ? "" : " " + waiting.names.joined(separator: " and ")) + said
+                + (amount(in: text) == nil ? dollars : "") + (waiting.reason.map { " for \($0)" } ?? "")
+            text = normalized(request)
+        }
         let people = knownPeople(splits)
         let named = people.filter { mentions($0.name, in: text) }
         var who = named.map(\.name)
@@ -100,6 +178,15 @@ enum PennyPlanner {
             request = "\(verb) \(names.joined(separator: " and "))\(dollars)" + (last.reason.map { " for \($0)" } ?? "")
         }
         let answer = reply(to: request, splits: splits, paypal: paypal)
+        // A question back ("Who should I refund?") keeps the action open for the next message.
+        if answer.plan == nil, let wanted = kind(of: text), wanted != .menu, answer.text.contains("?") || !answer.followUps.isEmpty {
+            let names = people.filter { mentions($0.name, in: text) }.map(\.name)
+            let open = ["remind": "remind", "invoice": "invoice", "refund": "refund", "payout": "payout"][String(describing: wanted)] ?? "refund"
+            context.pending = .init(kind: open, names: names, cents: amount(in: text), reason: reason(in: request))
+            context.pendingAt = .now
+        } else {
+            context.pending = nil
+        }
         if let plan = answer.plan {
             let lines = plan.lines
             let names = lines.reduce(into: [String]()) { if !$0.contains($1.name) { $0.append($1.name) } }
@@ -112,10 +199,13 @@ enum PennyPlanner {
         return answer
     }
 
-    private enum Wanted { case remind, invoice, refund, payout }
+    private enum Wanted { case remind, invoice, refund, payout, menu }
 
     private static func kind(of text: String) -> Wanted? {
         let has = { (words: [String]) in words.contains { text.contains($0) } }
+        let bare = text.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        if ["what can you do", "what else can you do", "help", "actions", "money stuff"].contains(bare)
+            || (bare.split(separator: " ").count <= 3 && has(["paypal", "venmo"]) && !text.contains("$")) { return .menu }
         if has(["refund", "give back", "give her back", "give him back", "give them back"]) { return .refund }
         if has(["remind", "nudge", "chase up", "follow up with"]) { return .remind }
         if has(["invoice", "bill ", "charge ", "request "]) || text.hasPrefix("bill") { return .invoice }
@@ -126,12 +216,20 @@ enum PennyPlanner {
 
     @MainActor
     static func reply(to raw: String, splits: SplitService, paypal: PayPalLink) -> Insight {
-        let text = raw.lowercased()
+        let text = normalized(raw)
         let people = knownPeople(splits)
         let named = people.filter { mentions($0.name, in: text) }
         let everyone = named.isEmpty || ["everyone", "everybody", "all of them", "who hasn't", "who hasnt"].contains(where: text.contains)
         let cents = amount(in: text)
         let note = reason(in: raw)
+
+        // A tapped choice names the exact payment to refund.
+        if let found = text.range(of: #"#pp:([A-Za-z0-9_-]+)"#, options: .regularExpression) {
+            let id = String(text[found].dropFirst(4)).uppercased()
+            if let payment = paypal.activity.first(where: { $0.id.uppercased() == id }) {
+                return refundPlan(payment, cents: nil, note: nil, splits: splits)
+            }
+        }
 
         switch kind(of: text) {
         case .remind?:
@@ -147,7 +245,20 @@ enum PennyPlanner {
                            plan: PennyPlan(kind: .invoice, lines: lines))
 
         case .invoice?:
-            guard let person = named.first else { return ask("Who should I invoice? Try “Invoice Sam $45 for the Airbnb”.") }
+            guard let person = named.first else {
+                let owing = unpaid(splits, only: nil, about: text)
+                var seen = Set<String>()
+                let choices = owing.filter { seen.insert($0.name).inserted }.prefix(4).map { line in
+                    AskQuestion(text: "Invoice \(firstName(line.name)) \(money(line.cents))", symbol: "doc.text.fill",
+                                intent: .act("invoice \(firstName(line.name))" + (cents.map { String(format: " $%.2f", Double($0) / 100) } ?? "")),
+                                who: line.name, detail: "Owes \(money(line.cents)) · \(line.note.replacingOccurrences(of: "Your share of ", with: ""))",
+                                color: line.colorIndex, action: "Invoice")
+                }
+                if !choices.isEmpty { return Insight(text: "Who should I invoice? These friends still owe you — tap one.", followUps: Array(choices)) }
+                let friends = people.prefix(4).map { AskQuestion(text: "Invoice \(firstName($0.name))", symbol: "doc.text.fill", intent: .act("invoice \(firstName($0.name))"),
+                                                                 who: $0.name, detail: "Pick an amount next", color: $0.colorIndex, action: "Pick") }
+                return Insight(text: "Who should I invoice, and how much? Try “Invoice Sam $45 for the Airbnb”.", followUps: Array(friends))
+            }
             if let cents {
                 let item = note.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Shared cost"
                 // Everyone named gets their own invoice for that amount.
@@ -157,26 +268,45 @@ enum PennyPlanner {
             }
             // No amount: what they owe from splits.
             let lines = unpaid(splits, only: [person.id], about: text)
-            guard !lines.isEmpty else { return ask("How much should I invoice \(person.name) for? Try “Invoice \(person.name) $20 for dinner”.") }
+            guard !lines.isEmpty else {
+                return Insight(text: "How much should I invoice \(firstName(person.name)) for? Tap an amount, or say one like “$20 for dinner”.",
+                               followUps: amounts(verb: "invoice \(firstName(person.name))", action: "Invoice"))
+            }
             return Insight(headline: money(lines.reduce(0) { $0 + $1.cents }), text: "\(person.name) still owes you for \(lines.count == 1 ? "this" : "these"). Here's the invoice.",
                            plan: PennyPlan(kind: .invoice, lines: lines))
 
         case .refund?:
-            guard let person = named.first else { return ask("Who should I refund? Try “Refund Jing $5”.") }
-            guard let payment = lastPayment(from: person, splits: splits, paypal: paypal) else {
-                return Insight(text: "I can't find a PayPal or Venmo payment from \(person.name) to refund. Refunds work on payments that came in through your payment links.")
+            let refundable = refundable(paypal)
+            guard let person = named.first else {
+                // One payment to refund: lay it out. Several: tap the one. None: say why.
+                if refundable.count == 1 { return refundPlan(refundable[0], cents: cents, note: note, splits: splits) }
+                guard !refundable.isEmpty else {
+                    return Insight(text: "There's nothing to refund yet. Refunds work on payments friends sent through your payment links.")
+                }
+                return Insight(text: "Which payment should I refund? Tap one — you'll check it before anything is sent.",
+                               followUps: refundChoices(refundable, cents: cents))
             }
-            let full = payment.cents
-            let back = min(cents ?? full, full)
-            var refund = line(person, cents: back, note: note.map { String($0.prefix(1).uppercased() + $0.dropFirst()) } ?? "Refund")
-            refund.captureID = payment.id
-            refund.wallet = payment.via
-            return Insight(headline: money(back),
-                           text: "\(person.name) paid you \(money(full)) by \(payment.via) on \(payment.when.formatted(.dateTime.month(.abbreviated).day())). I'll give back \(back == full ? "all of it" : money(back)).",
-                           plan: PennyPlan(kind: .refund, lines: [refund]))
+            guard let payment = lastPayment(from: person, splits: splits, paypal: paypal) else {
+                let others = refundChoices(refundable, cents: cents)
+                return Insight(text: "I can't find a PayPal or Venmo payment from \(person.name) to refund."
+                               + (others.isEmpty ? " Refunds work on payments that came in through your payment links." : " These came in through your links:"),
+                               followUps: others)
+            }
+            return refundPlan(payment, cents: cents, note: note, splits: splits, person: person)
 
         case .payout?:
-            guard let cents else { return ask("How much should each person get? Try “Pay Sam back $20 for the tickets”.") }
+            guard let cents else {
+                if let person = named.first {
+                    return Insight(text: "How much should \(firstName(person.name)) get? Tap an amount, or say one like “$18.50”.",
+                                   followUps: amounts(verb: "pay \(firstName(person.name)) back", action: "Send"))
+                }
+                let friends = people.prefix(4).map { person in
+                    AskQuestion(text: "Pay \(firstName(person.name)) back", symbol: "paperplane.fill", intent: .act("pay \(firstName(person.name)) back"),
+                                who: person.name, detail: isAddress(person.venmo ?? "") ? "Pay back with \(line(person, cents: 0, note: "").wallet)" : "Needs an email or phone",
+                                color: person.colorIndex, action: "Pick")
+                }
+                return Insight(text: "Who should I pay back, and how much? Tap a friend or say “Pay Sam back $20”.", followUps: Array(friends))
+            }
             let who = named.isEmpty ? latestPeople(splits) : named
             guard !who.isEmpty else { return ask("Who should I pay back? Try “Pay Sam back $20”.") }
             let lines = who.map { line($0, cents: cents, note: note.map { String($0.prefix(1).uppercased() + $0.dropFirst()) } ?? "Paid back") }
@@ -186,12 +316,70 @@ enum PennyPlanner {
                                + (missing.isEmpty ? "" : " Add an email or phone for \(missing.joined(separator: " and ")) first."),
                            plan: PennyPlan(kind: .payout, lines: lines))
 
-        case nil:
-            return ask("I can remind friends who owe you, send an invoice, refund a payment or pay friends back.")
+        case .menu?, nil:
+            return Insight(text: "Here's what I can do with PayPal and Venmo. Tap one and I'll walk you through it — nothing is sent until you say so.",
+                           followUps: menu)
         }
     }
 
     private static func ask(_ text: String) -> Insight { Insight(text: text) }
+
+    /// Penny's box of PayPal and Venmo things to do.
+    static let menu: [AskQuestion] = [
+        AskQuestion(text: "Remind who owes me", symbol: "bell.fill", intent: .act("remind everyone who hasn't paid"),
+                    detail: "A PayPal invoice for each unpaid share", action: "Go", icon: "🔔"),
+        AskQuestion(text: "Send an invoice", symbol: "doc.text.fill", intent: .act("invoice"), detail: "Ask a friend for money", action: "Go", icon: "🧾"),
+        AskQuestion(text: "Refund a payment", symbol: "arrow.uturn.backward.circle.fill", intent: .act("refund"),
+                    detail: "Give money back to a friend", action: "Go", icon: "💸"),
+        AskQuestion(text: "Pay a friend back", symbol: "paperplane.fill", intent: .act("pay back"), detail: "PayPal or Venmo", action: "Go", icon: "✈️"),
+    ]
+
+    /// Amounts to tap instead of typing.
+    static func amounts(verb: String, action: String) -> [AskQuestion] {
+        [5, 10, 20, 50].map { dollars in
+            AskQuestion(text: "\(verb.prefix(1).uppercased() + verb.dropFirst()) $\(dollars)", symbol: "dollarsign.circle.fill",
+                        intent: .act("\(verb) $\(dollars)"), detail: nil, action: "$\(dollars)", icon: ["🪙", "💵", "💰", "🤑"][[5, 10, 20, 50].firstIndex(of: dollars)!])
+        }
+    }
+
+    static func firstName(_ name: String) -> String { name.split(separator: " ").first.map(String.init) ?? name }
+
+    /// Money friends sent that can still be refunded, newest first.
+    @MainActor
+    static func refundable(_ paypal: PayPalLink) -> [PayPalActivity] {
+        paypal.activity.filter { $0.kind == .received && $0.cents > 0 }.sorted { $0.when > $1.when }
+    }
+
+    static func refundChoices(_ payments: [PayPalActivity], cents: Int?) -> [AskQuestion] {
+        payments.prefix(4).map { item in
+            let who = firstName(item.name ?? "Friend")
+            let day = item.when.formatted(.dateTime.month(.abbreviated).day())
+            return AskQuestion(text: "Refund \(who) \(money(item.cents))", symbol: "arrow.uturn.backward.circle.fill",
+                               intent: .act("refund #pp:\(item.id)" + (cents.map { String(format: " $%.2f", Double($0) / 100) } ?? "")),
+                               who: item.name ?? "Friend", detail: "\(money(item.cents)) · \(item.via) · \(day)",
+                               color: abs((item.name ?? "").hashValue) % 6 + 1, action: "Refund")
+        }
+    }
+
+    /// The refund card for one payment: all of it, or `cents` when less was asked for.
+    @MainActor
+    static func refundPlan(_ payment: PayPalActivity, cents: Int?, note: String?, splits: SplitService, person: SplitPerson? = nil) -> Insight {
+        let full = payment.cents
+        let back = min(cents ?? full, full)
+        let known = person ?? knownPeople(splits).first { friend in
+            if let ref = payment.split, ref.person == friend.id { return true }
+            return payment.name.map { mentions(friend.name, in: $0.lowercased()) } ?? false
+        }
+        let label = note.map { String($0.prefix(1).uppercased() + $0.dropFirst()) } ?? "Refund"
+        var refund = known.map { line($0, cents: back, note: label) }
+            ?? PennyPlan.Line(name: payment.name ?? "Friend", cents: back, note: label)
+        refund.captureID = payment.id
+        refund.wallet = payment.via
+        let name = known?.name ?? payment.name ?? "Your friend"
+        return Insight(headline: money(back),
+                       text: "\(name) paid you \(money(full)) by \(payment.via) on \(payment.when.formatted(.dateTime.month(.abbreviated).day())). I'll give back \(back == full ? "all of it" : money(back)).",
+                       plan: PennyPlan(kind: .refund, lines: [refund]))
+    }
 
     /// One friend can owe for several splits, so friends and invoices are counted apart.
     static func inviteLine(shares: Int, people: Int) -> String {

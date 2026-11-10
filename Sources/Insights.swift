@@ -117,6 +117,12 @@ struct AskQuestion: Identifiable, Hashable, Codable {
     var text: String
     var symbol: String
     var intent: AskIntent
+    /// For a choice in Penny's box: who it's about, a line under it, their avatar colour and the button's word.
+    var who: String? = nil
+    var detail: String? = nil
+    var color: Int? = nil
+    var action: String? = nil
+    var icon: String? = nil
     var id: String { text }
 }
 
