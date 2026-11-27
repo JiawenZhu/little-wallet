@@ -1,5 +1,6 @@
 // Little Wallet server: settle-up pages and PayPal/Venmo payments that go straight to the organizer.
 import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
 import { readFile, mkdir } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -281,6 +282,47 @@ export async function createSplitServer({ root, env = process.env, paypalRequest
       return made;
     },
 
+    // Sandbox only: public interactive web bill splitter (bounded and auto-pruned so the disk stays clean).
+    "POST /api/demo/splits": async (_, body, headers) => {
+      if (env.PAYPAL_ENV === "live") throw fail(404, "Not found");
+      const rawPeople = Object.entries(body.people || {});
+      if (rawPeople.length > 8) throw fail(400, "Up to 8 people in the web demo");
+      if ((body.lines || []).length > 25) throw fail(400, "Up to 25 items in the web demo");
+      if (Number(body.extras || 0) > 500) throw fail(400, "Tax and tip must be $500 or less in the web demo");
+      for (const l of body.lines || []) {
+        if (Number(l?.price) > 1000) throw fail(400, "Items must be $1,000 or less in the web demo");
+      }
+      const webId = `web-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
+      const split = validateSplit({ ...body, id: webId, app: "wallet" });
+      split.webDemo = true;
+      split.createdAt = new Date().toISOString();
+      const made = addSplit(data, split);
+      // Keep at most 120 web demo splits so /var/data never grows unbounded.
+      const webSplits = Object.values(data.splits).filter(s => s.id.startsWith("web-"))
+        .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+      while (webSplits.length > 120) {
+        const old = webSplits.shift();
+        for (const s of Object.values(old.shares || {})) delete data.tokens[s.token];
+        delete data.splits[old.id];
+      }
+      await store.save();
+      log(`web demo split created: ${made.id} ${fromCents(made.totalCents)} for ${Object.keys(made.shares).length} friends`);
+      return organizerView(made, headers);
+    },
+
+    // Sandbox only: let web demo testers mark a web-created split's share paid without a PayPal Sandbox buyer login.
+    "POST /api/demo/shares/:token/simulate-paid": async ({ token }, body) => {
+      if (env.PAYPAL_ENV === "live") throw fail(404, "Not found");
+      const { split, person, share } = shareFor(token);
+      if (!split.id.startsWith("web-")) throw fail(403, "Only splits created on the web demo can be simulated here.");
+      const via = body?.via === "PayPal" ? "PayPal" : "Venmo";
+      if (share.status === "paid") return { ok: true, already: true, via: share.paidVia || via };
+      markPaid(split, person, { id: `SIM-${randomBytes(4).toString("hex").toUpperCase()}`, amount: fromCents(share.total), via, source: "sandbox-sim" });
+      await store.save();
+      log(`sandbox simulated paid: ${split.id}/${person} ${fromCents(share.total)} via ${via}`);
+      return { ok: true, via, status: "paid" };
+    },
+
     // Sandbox only: act out a friend paying, for demos and checks without a buyer account.
     "POST /api/demo/paid": async (_, body, headers) => {
       if (env.PAYPAL_ENV === "live" || !env.SPLIT_APP_KEY) throw fail(404, "Not found");
@@ -302,12 +344,20 @@ export async function createSplitServer({ root, env = process.env, paypalRequest
   const organizerView = (split, headers) => ({
     id: split.id,
     title: split.title,
+    paidWith: split.paidWith,
     total: fromCents(split.totalCents),
+    organizer: {
+      name: split.organizer.name,
+      color: split.people[split.organizer.id]?.color || "#5E8B4A",
+      total: fromCents(split.organizerShare?.total || 0),
+    },
     shares: Object.fromEntries(Object.entries(split.shares).map(([p, s]) => [p, {
       name: split.people[p].name,
+      color: split.people[p].color,
       total: fromCents(s.total),
       status: s.status,
       paidVia: s.paidVia || null,
+      token: s.token,
       link: `${publicUrl(headers)}/s/${s.token}`,
     }])),
   });

@@ -2,24 +2,237 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Little Wallet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F7F2E8">
+<title>Little Wallet · Split a Bill & Mint PayPal / Venmo Links</title>
 <link rel="icon" href="/img/wallet.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main class="page">
-  <header class="brand"><img src="/img/wallet.png" alt="" width="34" height="34"><span>Little Wallet</span></header>
-  <section class="hero">
-    <p class="eyebrow">Sandbox demo</p>
-    <p class="sub">Jiawen bought groceries with Apple Pay. Open a friend's settle-up link to pay their share with Venmo or PayPal.</p>
+<main class="studio" id="studio">
+  <header class="studio-header">
+    <a class="brand-home" href="/">
+      <img src="/img/wallet.png" alt="" width="38" height="38">
+      <div>
+        <span class="brand-title">Little Wallet</span>
+        <span class="brand-sub">Interactive Web Bill Splitter</span>
+      </div>
+    </a>
+    <div class="header-badges">
+      <span class="env-pill" id="env-pill">PayPal Sandbox</span>
+      <a class="jump-link" href="#pre-split">Pre-split demo ↓</a>
+    </div>
+  </header>
+
+  <section class="intro">
+    <h1>Split any bill right here.</h1>
+    <p>Type a quick description or tap items to assign who shared what. Little Wallet calculates exact cents with proportional tax &amp; tip, then mints real PayPal &amp; Venmo Sandbox checkout links you can open and pay right away.</p>
   </section>
-  <section class="pay">
-    <a class="free-link" href="/s/demo-sam">Sam's share</a>
-    <a class="free-link" href="/s/demo-mia">Mia's share</a>
-    <a class="free-link" href="/s/demo-alex">Alex's share</a>
-    <a class="free-link" href="/api/splits/tj-2026-10-26">Organizer status (JSON)</a>
+
+  <!-- Quick natural-language parser + starter presets -->
+  <section class="quick-bar" aria-label="Quick bill entry">
+    <form class="quick-form" id="quick-form">
+      <label class="sr-only" for="quick-input">Describe a bill</label>
+      <input id="quick-input" type="text" autocomplete="off"
+             placeholder='Try: "Sushi dinner $118.40 with Sam, Mia, and Alex, 18% tip"'>
+      <button class="btn-secondary" type="submit">Auto-fill</button>
+    </form>
+    <div class="preset-row" id="presets" aria-label="Starter examples">
+      <button type="button" class="chip" data-preset="tj">🛒 Trader Joe's ($79.09)</button>
+      <button type="button" class="chip" data-preset="sushi">🍣 Sushi Night ($118.50)</button>
+      <button type="button" class="chip" data-preset="coffee">☕ Coffee Run ($28.40)</button>
+      <button type="button" class="chip" data-preset="blank">✨ Start Fresh</button>
+    </div>
+    <p class="quick-note" id="quick-note" hidden></p>
+  </section>
+
+  <div class="workspace">
+    <!-- LEFT: Interactive Builder -->
+    <section class="builder-col" aria-label="Bill details and items">
+      <!-- Card 1: Bill metadata -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2>1. Bill details</h2>
+          <span class="panel-hint">Who paid &amp; where</span>
+        </div>
+        <div class="field-grid">
+          <label class="field field-wide">
+            <span>Place or occasion</span>
+            <input id="bill-title" type="text" maxlength="80" placeholder="Trader Joe's run">
+          </label>
+          <label class="field">
+            <span>Paid by (you)</span>
+            <input id="organizer-name" type="text" maxlength="40" placeholder="Jiawen">
+          </label>
+          <label class="field">
+            <span>Paid with</span>
+            <select id="paid-with">
+              <option value="Apple Pay">Apple Pay</option>
+              <option value="Credit Card">Credit Card</option>
+              <option value="Debit Card">Debit Card</option>
+              <option value="Cash">Cash</option>
+            </select>
+          </label>
+          <label class="field field-wide">
+            <span>Optional Venmo handle <small>(for mobile Venmo fallback)</small></span>
+            <input id="organizer-venmo" type="text" maxlength="32" placeholder="@your-handle (optional)">
+          </label>
+        </div>
+      </div>
+
+      <!-- Card 2: People -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2>2. People</h2>
+          <span class="panel-hint" id="people-count">4 people</span>
+        </div>
+        <div class="people-list" id="people-list"></div>
+        <form class="add-person-form" id="add-person-form">
+          <label class="sr-only" for="new-person-name">Friend's name</label>
+          <input id="new-person-name" type="text" maxlength="40" placeholder="Add a friend (e.g. Priya)">
+          <button type="submit" class="btn-soft">+ Add</button>
+        </form>
+      </div>
+
+      <!-- Card 3: Items / Split mode -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2>3. Split</h2>
+          <div class="segmented" role="tablist" aria-label="Split method">
+            <button type="button" role="tab" id="mode-itemized" aria-selected="true">By item</button>
+            <button type="button" role="tab" id="mode-even" aria-selected="false">Evenly</button>
+          </div>
+        </div>
+
+        <!-- Even mode -->
+        <div id="even-panel" class="even-panel" hidden>
+          <label class="field">
+            <span>Bill subtotal before tax &amp; tip ($)</span>
+            <input id="even-amount" type="number" min="0.01" max="1000" step="0.01" inputmode="decimal" placeholder="64.00">
+          </label>
+          <p class="panel-note">Split evenly across everyone in the group with exact-cent largest-remainder rounding.</p>
+        </div>
+
+        <!-- Itemized mode -->
+        <div id="itemized-panel">
+          <p class="panel-note">Tap a person's pill under any item to include or exclude them.</p>
+          <div class="items-editor" id="items-editor"></div>
+          <button type="button" class="btn-soft btn-full" id="add-item-btn">+ Add item</button>
+        </div>
+
+        <!-- Tax & Tip -->
+        <div class="extras-box">
+          <div class="extras-head">
+            <label for="extras-input">Tax, tip &amp; fees ($)</label>
+            <div class="pct-pills" aria-label="Quick tax or tip percentage">
+              <button type="button" class="mini-pill" data-pct="0">0%</button>
+              <button type="button" class="mini-pill" data-pct="8.5">8.5%</button>
+              <button type="button" class="mini-pill" data-pct="15">15%</button>
+              <button type="button" class="mini-pill" data-pct="20">20%</button>
+            </div>
+          </div>
+          <input id="extras-input" type="number" min="0" max="500" step="0.01" inputmode="decimal" value="0.00">
+          <small class="extras-caption">Distributed proportionally by each person's item subtotal.</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Live Receipt Preview + Minted Organizer Board -->
+    <aside class="preview-col" aria-label="Live receipt preview and payment links">
+      <div class="sticky-stack">
+        <!-- Live Torn-Edge Receipt Card -->
+        <section class="receipt studio-receipt" aria-label="Live split breakdown">
+          <div class="receipt-top">
+            <div>
+              <p class="eyebrow" id="preview-title">Trader Joe's run</p>
+              <div class="receipt-total"><span class="currency">$</span><span id="preview-total">0.00</span></div>
+            </div>
+            <div class="owed-pill">
+              <span>You get back</span>
+              <strong id="preview-owed">$0.00</strong>
+            </div>
+          </div>
+
+          <ul class="breakdown-list" id="breakdown-list"></ul>
+
+          <dl class="sums">
+            <div><dt>Items subtotal</dt><dd id="preview-subtotal">$0.00</dd></div>
+            <div><dt>Tax, tip &amp; fees</dt><dd id="preview-extras">$0.00</dd></div>
+            <div class="grand"><dt>Receipt total</dt><dd id="preview-grand">$0.00</dd></div>
+          </dl>
+
+          <p class="error" id="builder-error" role="alert" hidden></p>
+
+          <button type="button" class="btn-primary" id="create-links-btn">
+            Create PayPal &amp; Venmo Links
+          </button>
+          <p class="trust">Mints real server-side PayPal Orders v2 &amp; Venmo checkout links on Render. Each friend only sees their own share.</p>
+        </section>
+
+        <!-- Live Organizer Board (shown after creating links) -->
+        <section class="board" id="organizer-board" hidden aria-label="Live payment links and status">
+          <div class="board-head">
+            <div>
+              <p class="eyebrow">Live Organizer Status</p>
+              <h3 id="board-title">Split</h3>
+            </div>
+            <button type="button" class="mini-pill" id="refresh-board-btn">↻ Refresh</button>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-meta">
+              <span id="board-progress-text">$0.00 of $0.00 collected</span>
+              <span class="live-dot" id="live-poll-label">Live sync</span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="board-progress-fill" style="width:0%"></div></div>
+          </div>
+          <div class="board-shares" id="board-shares"></div>
+          <div class="board-footer">
+            <a class="text-link" id="board-json-link" href="#" target="_blank" rel="noopener">View live JSON API ↗</a>
+            <button type="button" class="text-link" id="copy-all-btn">Copy all links</button>
+          </div>
+        </section>
+
+        <!-- Recent splits created in this browser -->
+        <section class="recent-card" id="recent-card" hidden>
+          <div class="panel-head">
+            <h3>Your recent web splits</h3>
+            <button type="button" class="text-link" id="clear-recent-btn">Clear</button>
+          </div>
+          <div class="recent-list" id="recent-list"></div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Pre-seeded Trader Joe's demo links (kept accessible for judges & existing Devpost deep links) -->
+  <section class="pre-split" id="pre-split" aria-label="Pre-split Trader Joe's demo">
+    <div class="pre-split-head">
+      <div>
+        <p class="eyebrow">Pre-split Sandbox Example</p>
+        <h2>Jiawen's $79.09 Trader Joe's run</h2>
+        <p class="pre-split-sub">Want to jump straight into a friend's checkout without building a bill? Open any pre-seeded friend link below.</p>
+      </div>
+      <a class="text-link" href="/api/splits/tj-2026-10-26" target="_blank" rel="noopener">Organizer JSON ↗</a>
+    </div>
+    <div class="pre-split-links">
+      <a class="demo-link" href="/s/demo-sam">
+        <span class="avatar" style="background:#E08A4F">S</span>
+        <div><strong>Sam's share</strong><small>Salmon, sourdough, oat milk + tax</small></div>
+        <span class="demo-amt">$15.74 →</span>
+      </a>
+      <a class="demo-link" href="/s/demo-mia">
+        <span class="avatar" style="background:#C9637A">M</span>
+        <div><strong>Mia's share</strong><small>Avocados, chicken, strawberries + tax</small></div>
+        <span class="demo-amt">$16.50 →</span>
+      </a>
+      <a class="demo-link" href="/s/demo-alex">
+        <span class="avatar" style="background:#4F7FB8">A</span>
+        <div><strong>Alex's share</strong><small>Yogurt, sourdough, chicken + tax</small></div>
+        <span class="demo-amt">$20.65 →</span>
+      </a>
+    </div>
   </section>
 </main>
+<script type="module" src="/app.js"></script>
 </body>
 </html>
