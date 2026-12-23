@@ -68,6 +68,8 @@ struct MonthHero: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
     @State private var touched: Int?
+    @State private var treat: Treat?
+    @AppStorage("scene-treat-given") private var knowsTreat = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -171,15 +173,32 @@ struct MonthHero: View {
             .frame(height: 216)
             .padding(.horizontal, -20)
             dayTicks
+            if !knowsTreat, !reduceMotion {
+                Text(Theme.style == .aquarium ? "Double-tap to feed the fish. Hold to see a day." : "Double-tap to release a lantern. Hold to see a day.")
+                    .font(.caption).foregroundStyle(.white.opacity(0.85)).frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).transition(.opacity)
+            }
         }
+        .sensoryFeedback(.impact(flexibility: .soft), trigger: treat)
+        #if DEBUG
+        .task {
+            // `-demo-treat` double-taps by itself, for screenshots and films.
+            guard ProcessInfo.processInfo.arguments.contains("-demo-treat") else { return }
+            for x in [0.7, 0.25, 0.5] {
+                try? await Task.sleep(for: .seconds(4))
+                give(x: x, y: 0.55)
+            }
+        }
+        #endif
     }
 
     private var tank: some View {
         let last = pace.previous.last?.total ?? 0
         let fill = TankLevel.fill(spent: shown, lastMonth: last)
-        return SceneCanvas(running: running) { TankScene(size: $0) } update: { [finger] scene in
+        return SceneCanvas(running: running) { TankScene(size: $0) } update: { [finger, treat] scene in
             scene.fill = fill
             scene.finger = finger
+            scene.treat = treat
         }
         .overlay {
             // The mark on the glass: all of last month.
@@ -213,7 +232,8 @@ struct MonthHero: View {
     private var lanterns: some View {
         let lamps = lamps
         let most = max(0.01, payments.reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }.values.max() ?? 0)
-        return SceneCanvas(running: running) { LanternScene(size: $0) } update: { [finger] scene in
+        return SceneCanvas(running: running) { LanternScene(size: $0) } update: { [finger, treat] scene in
+            scene.treat = treat
             scene.lamps = lamps.map { LanternScene.Lamp(category: $0.category, icon: $0.category.info.icon, share: min(1, $0.spent / most)) }
             scene.finger = finger
         }
@@ -234,18 +254,32 @@ struct MonthHero: View {
         .accessibilityHidden(true)
     }
 
-    /// Reads the day under your finger, like the line chart does, without getting in the way of scrolling.
+    /// Hold and slide to read a day; double-tap for a treat. Neither gets in the way of scrolling.
     private var scrubber: some View {
-        Chart {
-            RuleMark(x: .value("Day", day ?? 1)).foregroundStyle(.white.opacity(day == nil ? 0 : 0.7)).lineStyle(StrokeStyle(lineWidth: 1.5))
+        GeometryReader { geo in
+            // The days start and end where their numbers do, in from the glass.
+            let inset: CGFloat = 20, wide = max(1, geo.size.width - inset * 2)
+            ZStack(alignment: .topLeading) {
+                if let finger {
+                    Rectangle().fill(.white.opacity(0.7)).frame(width: 1.5, height: geo.size.height).offset(x: inset + wide * finger - 0.75)
+                }
+                SceneTouches { x in
+                    touched = x.map { 1 + Int((min(1, max(0, ($0 - inset) / wide)) * Double(pace.daysInMonth - 1)).rounded()) }
+                } doubleTap: { at in
+                    give(x: at.x / max(1, geo.size.width), y: 1 - at.y / max(1, geo.size.height))
+                }
+            }
         }
-        .chartXScale(domain: 1...pace.daysInMonth)
-        .chartYAxis(.hidden).chartXAxis(.hidden)
-        .chartXSelection(value: $touched)
-        .padding(.horizontal, 20)
         .accessibilityElement()
+        .accessibilityAction(named: Theme.style == .aquarium ? "Feed the fish" : "Release a lantern") { give(x: 0.5, y: 0.6) }
         .accessibilityLabel(Theme.style == .aquarium ? "Tank filled with your spending in \(name)" : "Lanterns for your spending in \(name)")
         .accessibilityValue("\(dollars(pace.total)). \(pace.comparison(lastName: lastName) ?? "")")
+    }
+
+    private func give(x: Double, y: Double) {
+        guard !reduceMotion else { return }
+        treat = Treat(count: (treat?.count ?? 0) + 1, x: x, y: y)
+        if !knowsTreat { withAnimation(.easeOut(duration: 0.4)) { knowsTreat = true } }
     }
 
     /// Drawn by hand so each number sits exactly under its day.

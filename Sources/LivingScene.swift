@@ -67,6 +67,13 @@ class LivingScene: SKScene {
     }
 }
 
+/// A double tap on a scene: food in the tank, a wish lantern in the market.
+struct Treat: Equatable {
+    var count: Int
+    /// Where, from 0 to 1, from the bottom left.
+    var x, y: Double
+}
+
 /// Shows a living scene, and stops it whenever it's out of sight.
 struct SceneCanvas<Content: LivingScene>: UIViewRepresentable {
     var running = true
@@ -124,6 +131,46 @@ struct SceneCanvas<Content: LivingScene>: UIViewRepresentable {
     static func dismantleUIView(_ view: SKView, coordinator: Holder) {
         coordinator.listen(false)
         view.presentScene(nil)
+    }
+}
+
+/// Tells holding from double-tapping. A tap is over long before a hold begins, so the two never mix, and the page
+/// still scrolls under a moving finger.
+struct SceneTouches: UIViewRepresentable {
+    /// Where the finger is while it holds; nil once it lifts.
+    let hold: (CGFloat?) -> Void
+    let doubleTap: (CGPoint) -> Void
+
+    @MainActor
+    final class Receiver: NSObject {
+        var hold: (CGFloat?) -> Void = { _ in }
+        var doubleTap: (CGPoint) -> Void = { _ in }
+
+        @objc func held(_ gesture: UILongPressGestureRecognizer) {
+            switch gesture.state {
+            case .began, .changed: hold(gesture.location(in: gesture.view).x)
+            default: hold(nil)
+            }
+        }
+        @objc func tapped(_ gesture: UITapGestureRecognizer) { doubleTap(gesture.location(in: gesture.view)) }
+    }
+
+    func makeCoordinator() -> Receiver { Receiver() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Receiver.held))
+        hold.minimumPressDuration = 0.22
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Receiver.tapped))
+        tap.numberOfTapsRequired = 2
+        view.addGestureRecognizer(hold)
+        view.addGestureRecognizer(tap)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.hold = hold
+        context.coordinator.doubleTap = doubleTap
     }
 }
 

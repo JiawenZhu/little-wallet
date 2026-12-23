@@ -11,6 +11,8 @@ final class Fish: SKSpriteNode {
     /// Which way it faces: 1 right, -1 left, and between while it turns.
     var facing: CGFloat = 1
     var beat: Double = .random(in: 0...6)
+    /// Seconds left of a mouthful, and of being pleased about it.
+    var gulp = 0.0, joy = 0.0
     private static let columns = 7
 
     init(_ kind: Kind, length: CGFloat) {
@@ -45,6 +47,9 @@ final class Fish: SKSpriteNode {
             for i in (to.count - n - 1)..<to.count { to[i].x += short }
         }
         warpGeometry = SKWarpGeometryGrid(columns: n, rows: 1, sourcePositions: from, destinationPositions: to)
+        gulp = max(0, gulp - time)
+        joy = max(0, joy - time)
+        yScale = 1 + 0.16 * sin(gulp / 0.22 * .pi)
         xScale = abs(facing) < 0.12 ? (facing < 0 ? -0.12 : 0.12) : facing
     }
 }
@@ -167,6 +172,23 @@ final class TankScene: LivingScene {
         }
     }
 
+    /// A double tap: a pinch of food where you tapped.
+    var treat: Treat? {
+        didSet { if let treat, treat != oldValue, !still { feed(at: treat) } }
+    }
+    private struct Flake {
+        enum Stage { case falling, floating, sinking, resting }
+        let node: SKSpriteNode
+        var stage = Stage.falling
+        var fall: CGFloat = 0
+        /// Seconds left in this stage.
+        var time: Double
+        let sway: Double
+    }
+    private var flakes: [Flake] = []
+    var flakesLeft: Int { flakes.count }
+    private(set) var eaten = 0
+
     private struct Swimmer {
         let fish: Fish
         var goal: CGPoint
@@ -264,7 +286,10 @@ final class TankScene: LivingScene {
         reef.shader?.uniformNamed("u_clock")?.floatValue = Float(clock)
         drawSurface(motion.tilt)
         let places = swimmers.map(\.fish.position)
-        for i in swimmers.indices { steer(&swimmers[i], i, places, time, motion) }
+        drop(time)
+        let meals = share(places)
+        for i in swimmers.indices { steer(&swimmers[i], i, places, meals[i], time, motion) }
+        eat()
         for i in bubbles.indices { rise(i, time) }
     }
 
@@ -297,7 +322,7 @@ final class TankScene: LivingScene {
         air.path = sky
     }
 
-    private func steer(_ s: inout Swimmer, _ index: Int, _ places: [CGPoint], _ time: Double, _ motion: SceneMotion.Reading) {
+    private func steer(_ s: inout Swimmer, _ index: Int, _ places: [CGPoint], _ meal: CGPoint?, _ time: Double, _ motion: SceneMotion.Reading) {
         let half = s.fish.size
         let ceiling = max(half.height * 0.6 + 6, size.height * fill - half.height * 0.5 - 12)
         let floor = min(ceiling, half.height * 0.5 + 8)
@@ -310,8 +335,16 @@ final class TankScene: LivingScene {
         let far = max(1, hypot(dx, dy))
         dx /= far; dy /= far
         var pace = s.pace
+        if let meal {
+            // Mouth first: stop short by most of a body length, and slow down on arrival.
+            let side: CGFloat = abs(meal.x - s.fish.position.x) > half.width * 0.15 ? (meal.x > s.fish.position.x ? 1 : -1) : (s.fish.facing > 0 ? 1 : -1)
+            let to = CGVector(dx: meal.x - side * half.width * 0.4 - s.fish.position.x, dy: meal.y - s.fish.position.y)
+            let gap = max(1, hypot(to.dx, to.dy))
+            dx = to.dx / gap; dy = to.dy / gap * 1.6
+            pace = min(s.pace * 4.2, max(26, gap * 3.2))
+        } else if s.fish.joy > 0 { pace *= 1.8 }
         // Curious about a finger, startled by a shake.
-        if let finger {
+        if let finger, meal == nil {
             // Each takes its own spot around it.
             let spot = CGFloat(index - places.count / 2) * 26
             let toward = CGFloat(finger) * size.width + spot - s.fish.position.x
@@ -322,25 +355,128 @@ final class TankScene: LivingScene {
             let away = CGVector(dx: s.fish.position.x - place.x, dy: s.fish.position.y - place.y)
             let near = 1 - hypot(away.dx, away.dy * 1.4) / 52
             guard near > 0 else { continue }
-            dx += (away.dx >= 0 ? 0.5 : -0.5) * near
-            dy += (away.dy >= 0 ? 1.6 : -1.6) * near
+            // Closer together over food, but not on top of each other.
+            let manners: CGFloat = meal == nil ? 1 : 0.8
+            dx += (away.dx >= 0 ? 0.5 : -0.5) * near * manners
+            dy += (away.dy >= 0 ? 1.6 : -1.6) * near * manners
         }
         pace *= 1 + CGFloat(motion.shake) * 3
-        let ease = CGFloat(min(1, time * 1.8))
+        let ease = CGFloat(min(1, time * (meal == nil ? 1.8 : 5)))
         s.speed.dx += (dx * pace - s.speed.dx) * ease
         s.speed.dy += (dy * pace * 0.55 - s.speed.dy) * ease
         s.fish.position.x += s.speed.dx * CGFloat(time)
         s.fish.position.y += s.speed.dy * CGFloat(time)
         s.fish.position.x = min(max(s.fish.position.x, half.width * 0.4), size.width - half.width * 0.4)
         // Never out of the water, even in a wave.
-        s.fish.position.y = min(max(s.fish.position.y, floor), max(floor, level(s.fish.position.x) - half.height * 0.5 - 4))
+        s.fish.position.y = min(max(s.fish.position.y, floor), max(floor, level(s.fish.position.x) - half.height * (meal == nil ? 0.5 : 0.32) - 4))
         if abs(s.speed.dx) > 4 {
             let want: CGFloat = s.speed.dx > 0 ? 1 : -1
-            s.fish.facing += (want - s.fish.facing) * CGFloat(min(1, time * 5))
+            s.fish.facing += (want - s.fish.facing) * CGFloat(min(1, time * (meal == nil ? 5 : 9)))
         }
         let lean = max(-0.35, min(0.35, atan2(s.speed.dy, max(10, abs(s.speed.dx)))))
         s.fish.zRotation = lean * (s.fish.facing > 0 ? 1 : -1)
         s.fish.swim(time, effort: 0.6 + Double(hypot(s.speed.dx, s.speed.dy)) / 45)
+    }
+
+    // MARK: - Feeding
+
+    private func feed(at treat: Treat) {
+        // Plenty is enough: the oldest crumbs make room.
+        while flakes.count > 26 { flakes.removeFirst().node.removeFromParent() }
+        let x = CGFloat(treat.x) * size.width
+        let from = max(CGFloat(treat.y) * size.height, level(x) + 26)
+        for i in 0..<10 {
+            let wide = CGFloat.random(in: 6...9.5)
+            let node = SKSpriteNode(texture: Self.flake, size: CGSize(width: wide, height: wide * 0.8))
+            node.color = UIColor(Color(hex: ["#E8622C", "#F2A33A", "#C9452B", "#8DB14A"][i % 4])); node.colorBlendFactor = 1
+            node.position = CGPoint(x: min(max(x + .random(in: -52...52), 8), size.width - 8), y: from + .random(in: 0...34))
+            node.zRotation = .random(in: 0...6)
+            node.zPosition = 5.5
+            // In front of the empty glass while it falls.
+            if node.position.y > level(node.position.x) { node.zPosition = 9 }
+            addChild(node)
+            flakes.append(Flake(node: node, time: .random(in: 0.15...1.1), sway: .random(in: 0...6)))
+        }
+    }
+
+    private static let flake: SKTexture = {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 26, height: 20)).image { context in
+            UIColor.white.setFill(); context.cgContext.fillEllipse(in: CGRect(x: 1, y: 1, width: 24, height: 18))
+            UIColor.black.withAlphaComponent(0.16).setFill(); context.cgContext.fillEllipse(in: CGRect(x: 4, y: 9, width: 19, height: 9))
+        }
+        return SKTexture(image: image)
+    }()
+
+    /// Falls, plops, floats a moment, then sinks and rests on the sand.
+    private func drop(_ time: Double) {
+        guard time > 0 else { return }
+        for i in flakes.indices {
+            let node = flakes[i].node, top = level(node.position.x)
+            switch flakes[i].stage {
+            case .falling:
+                flakes[i].fall += 620 * CGFloat(time)
+                node.position.y -= flakes[i].fall * CGFloat(time)
+                node.zRotation += CGFloat(time) * 5
+                if node.position.y <= top {
+                    flakes[i].stage = .floating
+                    node.position.y = top; node.zPosition = 5.5
+                    surface.splash(at: Double(node.position.x / max(1, size.width)), 9)
+                }
+            case .floating:
+                node.position.y = top - 1
+                flakes[i].time -= time
+                if flakes[i].time <= 0 { flakes[i].stage = .sinking }
+            case .sinking:
+                node.position.y = min(node.position.y - 15 * CGFloat(time), top - 1)
+                node.position.x = min(max(node.position.x + CGFloat(sin(clock * 2.2 + flakes[i].sway) * 9 * time), 5), size.width - 5)
+                node.zRotation += CGFloat(time) * 0.8
+                if node.position.y < 9 { flakes[i].stage = .resting; flakes[i].time = 7 }
+            case .resting:
+                flakes[i].time -= time
+                node.alpha = min(1, max(0, flakes[i].time))
+            }
+        }
+        flakes.removeAll { flake in
+            guard flake.stage == .resting, flake.time <= 0 else { return false }
+            flake.node.removeFromParent()
+            return true
+        }
+    }
+
+    /// Who goes for which flake: the nearest one that isn't already crowded.
+    private func share(_ places: [CGPoint]) -> [CGPoint?] {
+        let ready = flakes.filter { $0.stage != .falling }.map(\.node.position)
+        guard !ready.isEmpty else { return Array(repeating: nil, count: places.count) }
+        var taken = Array(repeating: 0, count: ready.count)
+        return places.map { place in
+            let best = ready.indices.min { a, b in
+                hypot(ready[a].x - place.x, ready[a].y - place.y) + CGFloat(taken[a]) * 90 < hypot(ready[b].x - place.x, ready[b].y - place.y) + CGFloat(taken[b]) * 90
+            }!
+            taken[best] += 1
+            return ready[best]
+        }
+    }
+
+    private func eat() {
+        for swimmer in swimmers where swimmer.fish.gulp <= 0 {
+            let fish = swimmer.fish
+            let mouth = CGPoint(x: fish.position.x + fish.facing * fish.size.width * 0.4, y: fish.position.y)
+            guard let i = flakes.firstIndex(where: {
+                $0.stage != .falling && abs($0.node.position.x - mouth.x) < 9 && abs($0.node.position.y - mouth.y) < max(9, fish.size.height * 0.36)
+            }) else { continue }
+            let node = flakes.remove(at: i).node
+            eaten += 1
+            fish.gulp = 0.22; fish.joy = 3
+            // In it goes, with a few crumbs.
+            node.run(.sequence([.group([.move(to: mouth, duration: 0.09), .scale(to: 0.1, duration: 0.11)]), .removeFromParent()]))
+            for _ in 0..<3 {
+                let crumb = SKSpriteNode(texture: Self.flake, size: CGSize(width: 2.6, height: 2.6))
+                crumb.color = node.color; crumb.colorBlendFactor = 1
+                crumb.position = mouth; crumb.zPosition = 5.5
+                addChild(crumb)
+                crumb.run(.sequence([.group([.moveBy(x: .random(in: -12...12), y: .random(in: -10...8), duration: 0.7), .fadeOut(withDuration: 0.7)]), .removeFromParent()]))
+            }
+        }
     }
 
     private func rise(_ i: Int, _ time: Double) {

@@ -105,6 +105,33 @@ final class LanternScene: LivingScene {
         }
     }
 
+    /// A double tap: a wish lantern rises from where you tapped.
+    var treat: Treat? {
+        didSet { if let treat, treat != oldValue, !still { wish(at: treat) } }
+    }
+
+    private func wish(at treat: Treat) {
+        let start = CGPoint(x: treat.x * Double(size.width), y: treat.y * Double(size.height))
+        let glow = SKSpriteNode(texture: .glow, size: CGSize(width: 96, height: 96))
+        glow.color = UIColor(Color(hex: "#FFA646")); glow.colorBlendFactor = 1; glow.blendMode = .add
+        glow.position = start; glow.zPosition = 6; glow.alpha = 0; glow.setScale(0.4)
+        let lantern = SKSpriteNode(imageNamed: "Lantern"), shape = lantern.size
+        lantern.size = CGSize(width: 24, height: 24 * shape.height / max(1, shape.width))
+        lantern.color = UIColor(Color(hex: Self.paper[treat.count % Self.paper.count])); lantern.colorBlendFactor = 0.7
+        lantern.position.y = -6
+        glow.addChild(lantern)
+        addChild(glow)
+        let side: CGFloat = treat.count.isMultiple(of: 2) ? 1 : -1
+        let drift = SKAction.sequence([.moveBy(x: 14 * side, y: 0, duration: 1.3), .moveBy(x: -22 * side, y: 0, duration: 1.7), .moveBy(x: 16 * side, y: 0, duration: 1.6)])
+        drift.timingMode = .easeInEaseOut
+        let up = SKAction.moveBy(x: 0, y: size.height - start.y + 60, duration: 4.6)
+        up.timingMode = .easeIn
+        glow.run(.sequence([.group([.fadeAlpha(to: 1, duration: 0.35), .scale(to: 1, duration: 0.5)]),
+                            .group([up, drift, .scale(to: 0.7, duration: 4.6)]), .removeFromParent()]))
+        // The others sway as it goes by.
+        for i in hung.indices { hung[i].swing.nudge((Double(place(i).x) > Double(start.x) ? 0.7 : -0.7)) }
+    }
+
     private struct Hung {
         let hook = SKNode()
         let lantern, glow: SKSpriteNode

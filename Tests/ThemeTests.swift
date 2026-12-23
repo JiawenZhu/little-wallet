@@ -25,6 +25,26 @@ final class ThemeTests: XCTestCase {
         XCTAssertTrue(water.heights.allSatisfy { $0.isFinite && abs($0) < 400 })
     }
 
+    func testFishGatherAndFinishTheirFood() {
+        let tank = TankScene(size: CGSize(width: 380, height: 216))
+        tank.fill = 0.8
+        func run(_ seconds: Double) { for _ in 0..<Int(seconds * 60) { tank.advance(1 / 60, SceneMotion.Reading()) } }
+        run(4)
+        tank.treat = Treat(count: 1, x: 0.8, y: 0.9)
+        XCTAssertEqual(tank.flakesLeft, 10)
+        run(2.5)
+        let near = tank.children.compactMap { $0 as? Fish }.filter { abs($0.position.x - 0.8 * 380) < 110 }
+        XCTAssertGreaterThanOrEqual(near.count, 5)
+        run(18)
+        XCTAssertEqual(tank.flakesLeft, 0)
+        XCTAssertGreaterThanOrEqual(tank.eaten, 8)
+        // The same double tap is never served twice.
+        tank.treat = Treat(count: 1, x: 0.8, y: 0.9)
+        XCTAssertEqual(tank.flakesLeft, 0)
+        for i in 2...20 { tank.treat = Treat(count: i, x: 0.5, y: 0.5) }
+        XCTAssertLessThanOrEqual(tank.flakesLeft, 36)
+    }
+
     func testStillTankIsLevelAndSpreadsToFit() {
         let tank = TankScene(size: CGSize(width: 320, height: 320))
         let before = tank.children.compactMap { $0 as? Fish }.map(\.position.x)

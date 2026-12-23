@@ -101,6 +101,12 @@ Installing on the owner's phone, only when asked: as of 2026-12-23 the app under
 
 ## Change log
 
+### 2026-12-23 — Claude Code — Feed the fish
+- Changed: double-tapping the tank drops food that floats, sinks and gets eaten; in Night Market it releases a wish lantern. A hint shows until the first time. Holding still reads a day, now through `SceneTouches` instead of Swift Charts.
+- Verified: 105 tests; in the simulator, a real hold and slide, a real double tap in Aquarium, and scrolling from the tank. The wish lantern was seen with `-demo-treat`.
+- Not done / caveats: Reduce Motion has no treats, since its scenes stay still.
+- Commit: the commit that adds this entry.
+
 ### 2026-12-23 — Claude Code — Themes installed on the owner's phone and measured
 - Changed: updated Little Wallet in place on the iPhone 17 Pro Max with a Release build of `2f7475d`, at the owner's request, after a backup.
 - Verified: every saved list matched the backup. Both themes ran on Home without a crash. Animation Hitches, about 8 s each: Aquarium 505 frames and 6 hitches, Night Market 521 frames and 16 hitches, each 8.33 ms.

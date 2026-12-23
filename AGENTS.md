@@ -91,6 +91,7 @@ Things that are easy to get wrong:
 - Three themes, chosen in Settings: **Classic** (warm paper, deep green, coral), **Aquarium** (Home's card is a tank; its water level is the month's spending, and the line on the glass is all of last month) and **Night Market** (a lantern for each of the top five categories, brighter for more; always dark). Rounded numbers. One clear action per screen.
 - Check every screen you change in all three: `STYLE=aquarium scripts/shots.sh …`, `STYLE=market scripts/shots.sh …`. `EXTRA="-demo-tilt 0.2"` rocks the simulator, which has no motion sensors.
 - Use `Theme.glass` (through `cardSurface`) for cards on a tab, `Theme.card` elsewhere, and `Theme.onPage` with `readableOnScene()` for words straight on a tab's page. Put `pageBackground(tab)` behind a tab. `ThemeTests` holds every colour pair to 4.5:1.
+- On Home's scene, **hold** shows a day and **double-tap** gives a treat: food for the fish, or a wish lantern. `SceneTouches` tells them apart with UIKit recognisers; a SwiftUI tap layer over it blocks the hold. `-demo-treat` double-taps by itself.
 - Scenes must stop when out of sight, and be one still picture under Reduce Motion. Shaders are SpriteKit source strings, compiled on the device; a mistake shows as a blank scene, not a build error, so look at a screenshot.
 - Theme art comes from `design/themes.sh` (Codex draws it) and `design/cutout.py` (cuts it out into the asset catalog).
 - Take colours from `Theme`; each has a light and a dark value. **White text sits on `Theme.fill` or `Theme.hero`, never on `Theme.accent`**, which is pale mint in dark mode.
@@ -142,5 +143,6 @@ Try it empty, with one payment, with many, with long names, with a $0 tap, in da
 
 Newest first, one line each: date, what changed, tests, commit.
 
+- 2026-12-23: Double-tap feeds the fish or releases a wish lantern. 105 tests passed.
 - 2026-12-23: Aquarium and Night Market themes with a picker in Settings; 11 review bugs fixed. 104 tests passed.
 - 2026-12-23: PayPal, Venmo and the server removed; new tabs, dark mode, Activity and Settings; taps show what was spent; 18 review bugs fixed. 94 tests passed.
