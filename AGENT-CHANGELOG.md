@@ -101,6 +101,12 @@ Installing on the owner's phone, only when asked: as of 2026-12-23 the app under
 
 ## Change log
 
+### 2026-12-23 — Claude Code — Themes installed on the owner's phone and measured
+- Changed: updated Little Wallet in place on the iPhone 17 Pro Max with a Release build of `2f7475d`, at the owner's request, after a backup.
+- Verified: every saved list matched the backup. Both themes ran on Home without a crash. Animation Hitches, about 8 s each: Aquarium 505 frames and 6 hitches, Night Market 521 frames and 16 hitches, each 8.33 ms.
+- Not done / caveats: battery over time, older iPhones, and how tilting feels. Still 1.0 (12).
+- Commit: the commit that adds this entry.
+
 ### 2026-12-23 — Claude Code — Aquarium and Night Market themes
 - Changed: `AppStyle` and `Palette` in `Theme.swift`; new `LivingScene`, `SceneMotion`, `AquariumScene`, `MarketScene`, `StylePicker`, `ThemeTests`; theme art and its scripts in `design/`. Home's month and Penny's draft now live in `RootView`, so changing theme keeps them. Classic's light coral is slightly darker, for contrast.
 - Verified: 104 tests; Release build; screenshots of both themes on iPhone and iPad, Aquarium in dark, both at large text, and Aquarium with Reduce Motion; themes switched by tapping; sliding across the tank. Simulator only, with simulated tilt.

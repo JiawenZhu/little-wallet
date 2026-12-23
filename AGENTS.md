@@ -113,7 +113,7 @@ Highest first. Each item says how to know it's done.
 - [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`. Done when each is readable and at least 44 points tall.
 
 ### Improve
-- [ ] **Living themes on a real phone**: measure battery and frame rate over ten minutes on Home in Aquarium and Night Market, and on the oldest supported iPhone available. Done when numbers are in the changelog.
+- [ ] **Living themes on a real phone**: on an iPhone 17 Pro Max, 8 seconds of Home ran at about 60 frames a second. Still to do: measure battery and heat over ten minutes on Home in Aquarium and Night Market, and on the oldest supported iPhone available. Done when numbers are in the changelog.
 - [ ] **When taps stop arriving**, say so. Settings shows the last tap; Home should suggest checking the automation after an unusually long gap for that person, without nagging.
 - [ ] **Monthly budget**: one number, shown against the pace line, off until set. Penny can answer "am I on track?".
 - [ ] **Backup and restore** to a file the person keeps. Payments live only on one device today. Done when an export restores payments, splits, bills, categories and receipts on a clean install.
