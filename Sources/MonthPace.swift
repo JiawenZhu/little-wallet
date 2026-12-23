@@ -56,12 +56,17 @@ struct MonthPace: Equatable {
     }
 }
 
-/// The month's total on green, with the line of how it got there. Hold and slide along the line to read any day.
+/// The month's total, and what fills it: a line in Classic, a tank in Aquarium, lanterns in Night Market. In each, hold and slide to read any day.
 struct MonthHero: View {
     let pace: MonthPace
     let month: Date
     let pickMonth: () -> Void
     let shift: (Int) -> Void
+    /// The month's own payments, for the lanterns.
+    var payments: [Payment] = []
+    @EnvironmentObject private var router: AppRouter
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
     @State private var touched: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -112,11 +117,19 @@ struct MonthHero: View {
                 let by = drag.translation.width > 0 ? -1 : 1
                 if by < 0 || !pace.isCurrentMonth { shift(by) }
             })
-            if pace.total > 0 || hasLast { chart }
+            if pace.total > 0 || hasLast { if Theme.style.isScenic { scene } else { chart } }
         }
         .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 16)
-        .background(Theme.hero, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: Color(hex: "#1A352B").opacity(0.22), radius: 18, y: 10)
+        .background { cardColour }
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay {
+            if Theme.style.isScenic {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.12), .white.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
+        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
     }
 
     private var caption: Text {
@@ -134,6 +147,120 @@ struct MonthHero: View {
         }
         .accessibilityLabel(label)
     }
+
+    // MARK: - Living scenes
+
+    /// The tank is one piece of glass, so its card is the colour of the air inside, lit from the top.
+    @ViewBuilder
+    private var cardColour: some View {
+        if Theme.style == .aquarium {
+            TankScene.airColor(night: scheme == .dark)
+                .overlay(alignment: .top) { LinearGradient(colors: [.white.opacity(0.12), .clear], startPoint: .top, endPoint: .bottom).frame(height: 130) }
+        } else { Rectangle().fill(Theme.hero) }
+    }
+
+    private var running: Bool { router.shows(.home) && phase == .active }
+    private var finger: Double? { day.map { Double($0 - 1) / Double(max(1, pace.daysInMonth - 1)) } }
+
+    private var scene: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                if Theme.style == .aquarium { tank } else { lanterns }
+                scrubber
+            }
+            .frame(height: 216)
+            .padding(.horizontal, -20)
+            dayTicks
+        }
+    }
+
+    private var tank: some View {
+        let last = pace.previous.last?.total ?? 0
+        let fill = TankLevel.fill(spent: shown, lastMonth: last)
+        return SceneCanvas(running: running) { TankScene(size: $0) } update: { [finger] scene in
+            scene.fill = fill
+            scene.finger = finger
+        }
+        .overlay {
+            // The mark on the glass: all of last month.
+            if hasLast {
+                GeometryReader { geo in
+                    let y = geo.size.height * (1 - TankLevel.line)
+                    Path { path in path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: geo.size.width, y: y)) }
+                        .stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 6]))
+                    Text("All of \(lastName): \(dollars(last))").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
+                        .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 8).padding(.vertical, 4).background(Color(hex: "#052B3D").opacity(0.78), in: Capsule())
+                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 12)
+                        .offset(y: y - 11)
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// What each lantern stands for, up to the day under your finger. They keep their places while you slide.
+    private var lamps: [(category: SpendCategory, spent: Double)] {
+        let whole = payments.reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }
+        let top = whole.filter { $0.value > 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }.prefix(5).map(\.key)
+        guard let day else { return top.map { ($0, whole[$0] ?? 0) } }
+        let soFar = payments.filter { min(Calendar.current.component(.day, from: $0.date), pace.through) <= day }
+            .reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }
+        return top.map { ($0, max(0, soFar[$0] ?? 0)) }
+    }
+
+    private var lanterns: some View {
+        let lamps = lamps
+        let most = max(0.01, payments.reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }.values.max() ?? 0)
+        return SceneCanvas(running: running) { LanternScene(size: $0) } update: { [finger] scene in
+            scene.lamps = lamps.map { LanternScene.Lamp(category: $0.category, icon: $0.category.info.icon, share: min(1, $0.spent / most)) }
+            scene.finger = finger
+        }
+        .overlay(alignment: .bottom) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(lamps, id: \.category) { lamp in
+                    VStack(spacing: 1) {
+                        Text(lamp.category.short).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.9))
+                        Text(lamp.spent.formatted(.currency(code: "USD").precision(.fractionLength(0)))).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).padding(.horizontal, 2)
+                }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .padding(.top, 34).padding(.bottom, 8)
+            .background(LinearGradient(colors: [.clear, Color(hex: "#1B0F20").opacity(0.88)], startPoint: .top, endPoint: .center))
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Reads the day under your finger, like the line chart does, without getting in the way of scrolling.
+    private var scrubber: some View {
+        Chart {
+            RuleMark(x: .value("Day", day ?? 1)).foregroundStyle(.white.opacity(day == nil ? 0 : 0.7)).lineStyle(StrokeStyle(lineWidth: 1.5))
+        }
+        .chartXScale(domain: 1...pace.daysInMonth)
+        .chartYAxis(.hidden).chartXAxis(.hidden)
+        .chartXSelection(value: $touched)
+        .padding(.horizontal, 20)
+        .accessibilityElement()
+        .accessibilityLabel(Theme.style == .aquarium ? "Tank filled with your spending in \(name)" : "Lanterns for your spending in \(name)")
+        .accessibilityValue("\(dollars(pace.total)). \(pace.comparison(lastName: lastName) ?? "")")
+    }
+
+    /// Drawn by hand so each number sits exactly under its day.
+    private var dayTicks: some View {
+        GeometryReader { geo in
+            ForEach([1, 8, 15, 22, pace.daysInMonth], id: \.self) { day in
+                let at = Double(day - 1) / Double(pace.daysInMonth - 1)
+                Text("\(day)").font(.caption2).foregroundStyle(.white.opacity(0.7)).fixedSize()
+                    .position(x: min(max(5, geo.size.width * at), geo.size.width - 7), y: 7)
+            }
+        }
+        .frame(height: 14).dynamicTypeSize(...DynamicTypeSize.large).accessibilityHidden(true)
+    }
+
+    // MARK: - Classic
 
     private var chart: some View {
         VStack(spacing: 8) {
@@ -170,15 +297,7 @@ struct MonthHero: View {
             .accessibilityElement()
             .accessibilityLabel("Spending in \(name), day by day")
             .accessibilityValue("\(dollars(pace.total)). \(pace.comparison(lastName: lastName) ?? "")")
-            // Drawn by hand so each number sits exactly under its day.
-            GeometryReader { geo in
-                ForEach([1, 8, 15, 22, pace.daysInMonth], id: \.self) { day in
-                    let at = Double(day - 1) / Double(pace.daysInMonth - 1)
-                    Text("\(day)").font(.caption2).foregroundStyle(.white.opacity(0.7)).fixedSize()
-                        .position(x: min(max(5, geo.size.width * at), geo.size.width - 7), y: 7)
-                }
-            }
-            .frame(height: 14).dynamicTypeSize(...DynamicTypeSize.large).accessibilityHidden(true)
+            dayTicks
             if hasLast {
                 HStack(spacing: 16) {
                     HStack(spacing: 6) { Capsule().fill(Self.line).frame(width: 14, height: 3); Text(name) }

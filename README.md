@@ -17,6 +17,13 @@ No account, no server, no bank login. Payments, receipts and splits stay on your
   <img src="docs/images/06-dark.png" alt="Home in dark mode" width="240">
 </p>
 
+**Three themes.** In Aquarium, the month fills a tank: the water stays level as you tilt the phone, and the line on the glass is all of last month. In Night Market, each lantern is something you spend on, and glows brighter the more it took.
+
+<p align="center">
+  <img src="docs/images/08-aquarium.png" alt="Aquarium theme: December's spending as the water level in a tank of fish" width="240">
+  <img src="docs/images/09-night-market.png" alt="Night Market theme: a lantern for each of the top five categories" width="240">
+</p>
+
 Screenshots use made-up data.
 
 ## What it does

@@ -73,7 +73,8 @@ xcodegen generate                                            # after adding, ren
 | Friends and splits | `SplitSheet`, `SplitService`, `FriendsView`, `FriendPicker`, `MessagesRequest` |
 | Penny | `AskView`, `AskAgent`, `Insights` (answers), `PennyActions` (messages), `PennyMemory` |
 | Categories, cards, reports | `Categories`, `CategoriesSheet`, `PayMethods`, `ReportSheet`, `ExpenseReport` |
-| Look | `Theme` |
+| Look | `Theme` (`AppStyle`, `Palette`), `StylePicker` |
+| Living themes | `LivingScene` (canvas, page background), `SceneMotion` (tilt, water and lantern physics), `AquariumScene`, `MarketScene` |
 
 Things that are easy to get wrong:
 
@@ -87,13 +88,17 @@ Things that are easy to get wrong:
 
 ## 5. Design
 
-- Warm paper background, white cards, deep green, coral as the accent. Rounded numbers. One clear action per screen.
+- Three themes, chosen in Settings: **Classic** (warm paper, deep green, coral), **Aquarium** (Home's card is a tank; its water level is the month's spending, and the line on the glass is all of last month) and **Night Market** (a lantern for each of the top five categories, brighter for more; always dark). Rounded numbers. One clear action per screen.
+- Check every screen you change in all three: `STYLE=aquarium scripts/shots.sh …`, `STYLE=market scripts/shots.sh …`. `EXTRA="-demo-tilt 0.2"` rocks the simulator, which has no motion sensors.
+- Use `Theme.glass` (through `cardSurface`) for cards on a tab, `Theme.card` elsewhere, and `Theme.onPage` with `readableOnScene()` for words straight on a tab's page. Put `pageBackground(tab)` behind a tab. `ThemeTests` holds every colour pair to 4.5:1.
+- Scenes must stop when out of sight, and be one still picture under Reduce Motion. Shaders are SpriteKit source strings, compiled on the device; a mistake shows as a blank scene, not a build error, so look at a screenshot.
+- Theme art comes from `design/themes.sh` (Codex draws it) and `design/cutout.py` (cuts it out into the asset catalog).
 - Take colours from `Theme`; each has a light and a dark value. **White text sits on `Theme.fill` or `Theme.hero`, never on `Theme.accent`**, which is pale mint in dark mode.
 - Anything drawn on a picture that doesn't change with the mode (cards, reports) needs a fixed colour.
 - Use `cardSurface`, `SectionHeader`, `PrimaryButtonStyle`, `PressableStyle` and `readableWidth` before making new ones.
 - Tap targets are at least 44 × 44 points. Every icon button has a label. Colour is never the only signal.
 - Use text styles, not fixed sizes. At accessibility sizes, rows stack instead of cutting names off.
-- Respect Reduce Motion. Motion explains a change; it doesn't decorate.
+- Respect Reduce Motion. Outside the living scenes, motion explains a change; it doesn't decorate.
 - Write plainly and briefly. Say what happened and what to do next. No jargon, no blame, no false promises.
 
 ## 6. What to do next
@@ -108,6 +113,7 @@ Highest first. Each item says how to know it's done.
 - [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`. Done when each is readable and at least 44 points tall.
 
 ### Improve
+- [ ] **Living themes on a real phone**: measure battery and frame rate over ten minutes on Home in Aquarium and Night Market, and on the oldest supported iPhone available. Done when numbers are in the changelog.
 - [ ] **When taps stop arriving**, say so. Settings shows the last tap; Home should suggest checking the automation after an unusually long gap for that person, without nagging.
 - [ ] **Monthly budget**: one number, shown against the pace line, off until set. Penny can answer "am I on track?".
 - [ ] **Backup and restore** to a file the person keeps. Payments live only on one device today. Done when an export restores payments, splits, bills, categories and receipts on a clean install.
@@ -136,4 +142,5 @@ Try it empty, with one payment, with many, with long names, with a $0 tap, in da
 
 Newest first, one line each: date, what changed, tests, commit.
 
+- 2026-12-23: Aquarium and Night Market themes with a picker in Settings; 11 review bugs fixed. 104 tests passed.
 - 2026-12-23: PayPal, Venmo and the server removed; new tabs, dark mode, Activity and Settings; taps show what was spent; 18 review bugs fixed. 94 tests passed.

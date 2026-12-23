@@ -6,6 +6,9 @@ struct LittleWalletApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var phase
     @AppStorage(Appearance.key) private var appearance = Appearance.system
+    @AppStorage(AppStyle.key) private var style = AppStyle.classic
+
+    init() { Theme.style = .saved }
 
     var body: some Scene {
         WindowGroup {
@@ -14,7 +17,7 @@ struct LittleWalletApp: App {
                 .onChange(of: phase, initial: true) { _, now in
                     if now == .active { store.reloadSaved(); store.logDueRecurring() }
                 }
-                .preferredColorScheme(appearance.scheme)
+                .preferredColorScheme(style.scheme(appearance))
                 .tint(Theme.accent)
         }
     }

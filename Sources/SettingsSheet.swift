@@ -5,6 +5,7 @@ struct SettingsSheet: View {
     @ObservedObject var store: WalletStore
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Appearance.key) private var appearance = Appearance.system
+    @AppStorage(AppStyle.key) private var style = AppStyle.classic
     @AppStorage("split-my-name") private var myName = ""
 
     private var version: String {
@@ -15,6 +16,19 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    StylePicker(style: $style).listRowInsets(EdgeInsets(top: 14, leading: 12, bottom: 14, trailing: 12))
+                    if style == .market {
+                        row("Appearance", "circle.lefthalf.filled", detail: "Always night")
+                    } else {
+                        Picker(selection: $appearance) {
+                            ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                        } label: { row("Appearance", "circle.lefthalf.filled") }
+                        .tint(Theme.accent).id(style)
+                        .accessibilityIdentifier("appearance")
+                    }
+                } header: { Text("Theme") } footer: { Text(style.detail + ".") }
+                .listRowBackground(Theme.card)
                 Section("Payments") {
                     NavigationLink { TapSetupSheet(store: store, pushed: true) } label: {
                         row("Apple Pay taps", "wave.3.right",
@@ -25,13 +39,6 @@ struct SettingsSheet: View {
                     }
                     NavigationLink { CategoriesSheet(store: store, pushed: true) } label: { row("Categories", "square.grid.2x2") }
                 }
-                .listRowBackground(Theme.card)
-                Section {
-                    Picker(selection: $appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    } label: { row("Appearance", "circle.lefthalf.filled") }
-                    .accessibilityIdentifier("appearance")
-                } header: { Text("Look") }
                 .listRowBackground(Theme.card)
                 Section {
                     HStack {
@@ -55,7 +62,8 @@ struct SettingsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.accent)
-        .preferredColorScheme(appearance.scheme)
+        // An open sheet doesn't let go of dark for "automatic", so it's told what the iPhone uses.
+        .preferredColorScheme(style.scheme(appearance) ?? (UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light))
     }
 
     private func row(_ title: String, _ symbol: String, detail: String? = nil) -> some View {

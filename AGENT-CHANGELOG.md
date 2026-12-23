@@ -101,6 +101,12 @@ Installing on the owner's phone, only when asked: as of 2026-12-23 the app under
 
 ## Change log
 
+### 2026-12-23 — Claude Code — Aquarium and Night Market themes
+- Changed: `AppStyle` and `Palette` in `Theme.swift`; new `LivingScene`, `SceneMotion`, `AquariumScene`, `MarketScene`, `StylePicker`, `ThemeTests`; theme art and its scripts in `design/`. Home's month and Penny's draft now live in `RootView`, so changing theme keeps them. Classic's light coral is slightly darker, for contrast.
+- Verified: 104 tests; Release build; screenshots of both themes on iPhone and iPad, Aquarium in dark, both at large text, and Aquarium with Reduce Motion; themes switched by tapping; sliding across the tank. Simulator only, with simulated tilt.
+- Not done / caveats: the feel of real tilting, frame rate and battery need a real iPhone. It isn't on TestFlight or the owner's phone.
+- Commit: the commit that adds this entry.
+
 ### 2026-12-23 — Claude Code — Installed on the owner's phone
 - Changed: updated Little Wallet in place on the iPhone 17 Pro Max with a Debug build of `f66aa1c`, at the owner's request.
 - Verified: it opened, and every saved list matched the backup taken before.

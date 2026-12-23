@@ -389,7 +389,8 @@ struct PlanCard: View {
     let plan: PennyPlan
     @ObservedObject private var splits = SplitService.shared
     @State private var composing: Composing?
-    @State private var sent: Set<UUID> = []
+    @ObservedObject private var chat = PennyChat.shared
+    private var sent: Set<UUID> { chat.sent.intersection(plan.lines.map(\.id)) }
 
     private struct Composing: Identifiable {
         let line: PennyPlan.Line
@@ -449,7 +450,7 @@ struct PlanCard: View {
     }
 
     private func done(_ line: PennyPlan.Line) {
-        withAnimation(.snappy) { _ = sent.insert(line.id) }
+        withAnimation(.snappy) { _ = chat.sent.insert(line.id) }
         if let person = line.personID { for split in line.splitIDs { splits.markRequested(split: split, person: person) } }
         PennyChat.shared.record(done: "\(plan.kind == .remind ? "Reminder" : "Request") to \(line.name) · \(money(line.cents))")
     }

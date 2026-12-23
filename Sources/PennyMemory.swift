@@ -125,6 +125,8 @@ final class PennyChat: ObservableObject {
     @Published var context = PennyContext()
     @Published private(set) var done: [PennyDone] = []
     @Published private(set) var facts: [String] = []
+    /// Messages from the plans on screen that have gone out.
+    @Published var sent: Set<UUID> = []
 
     private let defaults: UserDefaults
     private let key = "little-wallet-penny-memory-v1"

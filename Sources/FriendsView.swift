@@ -40,6 +40,7 @@ struct SettleBalance: Identifiable, Equatable {
 /// Friends: who owes you, who has paid, and every bill you split.
 struct FriendsView: View {
     @ObservedObject private var service = SplitService.shared
+    @EnvironmentObject private var router: AppRouter
     @State private var opened: SentSplit?
     @State private var reminding: Reminder?
     @State private var grown = false
@@ -73,12 +74,13 @@ struct FriendsView: View {
                 .readableWidth()
             }
             .scrollIndicators(.hidden)
-            .background(Theme.background.ignoresSafeArea())
+            .pageBackground(.friends)
             .navigationTitle("Friends")
             // On iPad the cards sit in a centred column, so the title does too.
             .navigationBarTitleDisplayMode(sizeClass == .regular ? .inline : .large)
         }
         .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.8).delay(0.1)) { grown = true } }
+        .onChange(of: opened != nil || reminding != nil) { _, up in router.covered = up }
         .sheet(item: $opened) { split in
             NavigationStack {
                 SentSplitView(split: split)

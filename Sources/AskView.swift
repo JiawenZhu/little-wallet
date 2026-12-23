@@ -11,7 +11,7 @@ struct AskView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var turns: [PennyTurn] { chat.turns }
-    @State private var typed = ""
+    @Binding var typed: String
     @State private var listening = false
     @FocusState private var typing: Bool
 
@@ -81,10 +81,12 @@ struct AskView: View {
 
     private var backdrop: some View {
         ZStack(alignment: .top) {
-            Theme.background
-            RadialGradient(colors: [Theme.softCoral, Theme.background.opacity(0)],
-                           center: .top, startRadius: 10, endRadius: 420)
-                .frame(height: 520)
+            SceneBackground(tab: .penny)
+            if !Theme.style.isScenic {
+                RadialGradient(colors: [Theme.softCoral, Theme.background.opacity(0)],
+                               center: .top, startRadius: 10, endRadius: 420)
+                    .frame(height: 520)
+            }
         }
         .ignoresSafeArea()
     }
@@ -98,7 +100,7 @@ struct AskView: View {
                 Text("Penny").font(.system(.headline, design: .rounded)).foregroundStyle(Theme.ink)
                 HStack(spacing: 4) {
                     Circle().fill(Color(hex: "#5E8B4A")).frame(width: 7, height: 7)
-                    Text("Your money helper").font(.caption).foregroundStyle(Theme.secondary)
+                    Text("Your money helper").font(.caption).foregroundStyle(Theme.onPage)
                 }
             }
             Spacer()
@@ -125,14 +127,14 @@ struct AskView: View {
             }
             if turns.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Ask me things like").font(.caption.weight(.bold)).foregroundStyle(Theme.secondary)
+                    Text("Ask me things like").font(.caption.weight(.bold)).foregroundStyle(Theme.onPage)
                         .textCase(.uppercase).padding(.leading, 4)
                     let half = (suggestions.count + 1) / 2
                     DriftingChips(questions: Array(suggestions.prefix(half)), speed: 20, ask: ask)
                         .padding(.horizontal, -16)
                     DriftingChips(questions: Array(suggestions.dropFirst(half)), speed: -16, ask: ask)
                         .padding(.horizontal, -16)
-                    Text("Get paid back").font(.caption.weight(.bold)).foregroundStyle(Theme.secondary)
+                    Text("Get paid back").font(.caption.weight(.bold)).foregroundStyle(Theme.onPage)
                         .textCase(.uppercase).padding(.leading, 4).padding(.top, 8)
                     PennyQuickActions(ask: ask)
                 }
@@ -398,7 +400,7 @@ private struct PennyReply: View {
                 PlanCard(plan: plan).padding(.leading, 40)
             } else if let closed = insight.closedPlan {
                 Label("\(closed) · ask again to send", systemImage: "clock.arrow.circlepath")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.onPage).readableOnScene()
                     .padding(.leading, 44)
             }
             if !insight.followUps.isEmpty, insight.followUps.allSatisfy(\.isChoice) {

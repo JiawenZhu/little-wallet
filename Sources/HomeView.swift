@@ -6,7 +6,7 @@ struct HomeView: View {
     @EnvironmentObject private var router: AppRouter
     @ObservedObject private var splits = SplitService.shared
     @ObservedObject private var categories = CategoryLibrary.shared
-    @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!.start
+    @Binding var month: Date
     @State private var pickingMonth = false
     @State private var allCategories = false
     @State private var openCategory: SpendCategory?
@@ -31,7 +31,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     header
                     MonthHero(pace: MonthPace(payments: payments, month: month), month: month,
-                              pickMonth: { pickingMonth = true }, shift: shiftMonth)
+                              pickMonth: { pickingMonth = true }, shift: shiftMonth, payments: shown)
                     notices(payments)
                 }
                 if !shown.isEmpty { breakdown(shown) }
@@ -39,11 +39,13 @@ struct HomeView: View {
                 recentSection(shown)
                 askCard(payments)
             }
-            .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
+            .padding(.horizontal, 18).padding(.top, 6)
+            // Room at the end to see the scenery.
+            .padding(.bottom, Theme.style.isScenic ? 170 : 28)
             .readableWidth()
         }
         .scrollIndicators(.hidden)
-        .background(Theme.background.ignoresSafeArea())
+        .pageBackground(.home)
         .sheet(isPresented: $pickingMonth) {
             MonthPicker(payments: payments, month: Binding(get: { month }, set: { show($0) }))
                 .presentationDetents([.medium, .large])
@@ -51,6 +53,7 @@ struct HomeView: View {
         .sheet(item: $openCategory) { CategoryMonthSheet(store: store, category: $0, month: month) }
         .sheet(item: $opened) { PaymentDetailSheet(store: store, transactionID: $0.id) }
         .sheet(item: $editing) { AddPaymentSheet(store: store, editing: $0) }
+        .onChange(of: pickingMonth || openCategory != nil || opened != nil || editing != nil) { _, up in router.covered = up }
         .task(id: phase) {
             guard phase == .active else { return }
             newDay()

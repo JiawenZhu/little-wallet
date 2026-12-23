@@ -28,6 +28,11 @@ final class AppRouter: ObservableObject {
     @Published var sheet: Sheet?
     @Published var speaking = false
     @Published var adding = false
+    /// A page of the tab's own is on top of it.
+    @Published var covered = false
+    /// On screen, with nothing over it: living scenes only move then.
+    func shows(_ tab: AppTab) -> Bool { self.tab == tab && sheet == nil && !speaking && !covered }
+
     /// The month Activity shows; nil for every payment.
     @Published var activityMonth: Date?
     /// The category Activity shows; nil for all.
@@ -49,16 +54,21 @@ struct RootView: View {
     @ObservedObject var store: WalletStore
     @StateObject private var router = AppRouter()
     @State private var opened: Payment?
+    // Kept here so they survive a change of theme, which redraws the tabs.
+    @State private var homeMonth = Calendar.current.dateInterval(of: .month, for: .now)!.start
+    @State private var question = ""
     @State private var keyboardUp = false
+    /// Read so a new style redraws every tab.
+    @AppStorage(AppStyle.key) private var style = AppStyle.classic
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
             TabView(selection: $router.tab) {
-                HomeView(store: store).tag(AppTab.home).toolbar(.hidden, for: .tabBar)
-                ActivityView(store: store).tag(AppTab.activity).toolbar(.hidden, for: .tabBar)
-                FriendsView().tag(AppTab.friends).toolbar(.hidden, for: .tabBar)
-                AskView(store: store).tag(AppTab.penny).toolbar(.hidden, for: .tabBar)
+                HomeView(store: store, month: $homeMonth).id(style).tag(AppTab.home).toolbar(.hidden, for: .tabBar)
+                ActivityView(store: store).id(style).tag(AppTab.activity).toolbar(.hidden, for: .tabBar)
+                FriendsView().id(style).tag(AppTab.friends).toolbar(.hidden, for: .tabBar)
+                AskView(store: store, typed: $question).id(style).tag(AppTab.penny).toolbar(.hidden, for: .tabBar)
             }
             // The keyboard gets the whole width; the tabs come back when it leaves.
             if !keyboardUp { tabBar }
@@ -79,6 +89,7 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $router.speaking) { VoiceAddSheet(store: store) }
         .sheet(item: $opened) { tx in PaymentDetailSheet(store: store, transactionID: tx.id) }
+        .onChange(of: opened != nil) { _, up in router.covered = up }
         .sensoryFeedback(.selection, trigger: router.tab)
         .sensoryFeedback(.impact(weight: .light), trigger: router.adding)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }

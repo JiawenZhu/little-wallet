@@ -61,7 +61,7 @@ struct ActivityView: View {
                                 Spacer()
                                 Text(dollars(found.reduce(0) { $0 + $1.spent })).fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.ink)
                             }
-                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                            .font(.subheadline).foregroundStyle(Theme.onPage).readableOnScene()
                             .accessibilityElement(children: .combine).accessibilityIdentifier("activity-total")
                         }
                     }
@@ -78,21 +78,22 @@ struct ActivityView: View {
                             Spacer()
                             Text(dollars(list.reduce(0) { $0 + $1.spent })).monospacedDigit()
                         }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary).textCase(nil)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onPage).readableOnScene().textCase(nil)
                     }
-                    .listRowBackground(Theme.card)
+                    .listRowBackground(Theme.glass)
                 }
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(14)
             .scrollContentBackground(.hidden)
-            .background(Theme.background.ignoresSafeArea())
+            .pageBackground(.activity)
             .navigationTitle("Activity")
             .navigationBarTitleDisplayMode(.large)
             .searchable(text: $router.activityWords, placement: .navigationBarDrawer(displayMode: .always), prompt: "Shop, item, note or amount")
             .autocorrectionDisabled()
             .scrollDismissesKeyboard(.immediately)
         }
+        .onChange(of: pickingMonth || opened != nil || editing != nil || splitting != nil) { _, up in router.covered = up }
         .sheet(isPresented: $pickingMonth) {
             MonthPicker(payments: payments, month: Binding(get: { router.activityMonth ?? .now }, set: { router.activityMonth = $0 }))
                 .presentationDetents([.medium, .large])
