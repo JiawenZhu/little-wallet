@@ -1,0 +1,283 @@
+1
+00:00:00,000 --> 00:00:03,480
+Splitting dinner, sharing groceries with roommates,
+
+2
+00:00:03,500 --> 00:00:05,550
+keeping track of who paid for what…
+
+3
+00:00:05,720 --> 00:00:07,610
+it shouldn’t feel like a second job.
+
+4
+00:00:08,120 --> 00:00:09,290
+You put down your card,
+
+5
+00:00:09,560 --> 00:00:12,430
+David says ’Just request me on Venmo so I don’t forget’,
+
+6
+00:00:12,740 --> 00:00:14,930
+and Anna swears she’ll pay you back later—
+
+7
+00:00:15,300 --> 00:00:16,630
+then completely forgets.
+
+8
+00:00:17,300 --> 00:00:18,980
+Now you’re left searching usernames,
+
+9
+00:00:19,000 --> 00:00:22,630
+or drafting awkward texts trying not to sound petty over
+
+10
+00:00:22,660 --> 00:00:23,150
+twenty bucks.
+
+11
+00:00:23,560 --> 00:00:27,030
+But what happens when you put AI behind the wheel of PayPal?
+
+12
+00:00:27,660 --> 00:00:29,460
+Meet Little Wallet.
+
+13
+00:00:29,480 --> 00:00:31,420
+’Hey, I covered dinner tonight—
+
+14
+00:00:31,440 --> 00:00:34,700
+I’ll just drop the link in our chat.’ Tap with Apple Pay,
+
+15
+00:00:34,720 --> 00:00:37,960
+and a Shortcut drops the purchase straight into your wallet.
+
+16
+00:00:37,980 --> 00:00:42,430
+Or tap ’Say it’ and speak: ’Trader Joe’s,
+
+17
+00:00:42,900 --> 00:00:44,640
+twenty-one sixty-five, groceries.’ Done.
+
+18
+00:00:44,660 --> 00:00:46,860
+And when you’ve got a paper receipt?
+
+19
+00:00:46,880 --> 00:00:48,660
+Don’t post a blurry photo.
+
+20
+00:00:48,680 --> 00:00:50,100
+Just snap a picture.
+
+21
+00:00:50,120 --> 00:00:53,200
+Little Wallet’s vision model reads every line item,
+
+22
+00:00:53,220 --> 00:00:55,360
+calculates exact tax and tip,
+
+23
+00:00:55,380 --> 00:00:57,570
+and lets you assign items with a tap.
+
+24
+00:00:58,420 --> 00:01:01,300
+Everything you spend organizes into categories with your
+
+25
+00:01:01,320 --> 00:01:02,110
+own emoji.
+
+26
+00:01:02,460 --> 00:01:04,530
+Swipe between months to see where your money went.
+
+27
+00:01:05,000 --> 00:01:07,710
+For recurring apartment bills—like rent or Wi-Fi—
+
+28
+00:01:08,280 --> 00:01:11,490
+set them to repeat once, and they populate automatically.
+
+29
+00:01:12,140 --> 00:01:13,690
+And when it’s time to report,
+
+30
+00:01:14,020 --> 00:01:16,320
+export a clean PDF in your favorite colors,
+
+31
+00:01:16,340 --> 00:01:18,230
+with all your receipts attached.
+
+32
+00:01:19,100 --> 00:01:22,290
+Now, the part where group chats usually go to die:
+
+33
+00:01:22,540 --> 00:01:23,680
+actually getting paid back.
+
+34
+00:01:23,700 --> 00:01:26,860
+Open any payment, tap Split the bill,
+
+35
+00:01:26,880 --> 00:01:30,310
+and split it evenly or by item, down to the cent.
+
+36
+00:01:30,560 --> 00:01:32,270
+Then tap Send links.
+
+37
+00:01:32,520 --> 00:01:34,350
+Your friends don’t even need the app installed.
+
+38
+00:01:34,460 --> 00:01:36,190
+They just open their link in Safari,
+
+39
+00:01:36,400 --> 00:01:37,420
+see only their share,
+
+40
+00:01:37,440 --> 00:01:39,910
+and pay with PayPal or Venmo in one tap.
+
+41
+00:01:40,020 --> 00:01:41,690
+The money goes straight to you.
+
+42
+00:01:42,720 --> 00:01:45,010
+And here’s our favorite little detail.
+
+43
+00:01:45,260 --> 00:01:48,860
+The exact second Anna taps pay on her phone,
+
+44
+00:01:48,880 --> 00:01:50,540
+PayPal notifies our server,
+
+45
+00:01:50,560 --> 00:01:53,380
+and her status flips from waiting to paid,
+
+46
+00:01:53,400 --> 00:01:55,390
+live on your screen.
+
+47
+00:01:55,420 --> 00:01:56,750
+No manual checks.
+
+48
+00:01:56,800 --> 00:01:57,490
+No guessing.
+
+49
+00:01:58,680 --> 00:02:02,110
+Then there’s Penny, your on-device AI financial agent.
+
+50
+00:02:02,280 --> 00:02:04,940
+Ask Penny: ’How much did I spend on groceries this
+
+51
+00:02:04,960 --> 00:02:07,660
+month?’ and Penny answers from your real payments,
+
+52
+00:02:07,680 --> 00:02:08,530
+not a guess.
+
+53
+00:02:08,840 --> 00:02:10,530
+And for awkward money moments,
+
+54
+00:02:10,780 --> 00:02:13,330
+Penny handles it so you don’t have to be the bad guy.
+
+55
+00:02:13,520 --> 00:02:14,990
+If a friend forgets to pay?
+
+56
+00:02:15,080 --> 00:02:17,210
+Penny drafts an official PayPal invoice.
+
+57
+00:02:17,440 --> 00:02:18,610
+Overcharged someone?
+
+58
+00:02:18,960 --> 00:02:21,090
+Penny prepares an instant PayPal refund.
+
+59
+00:02:21,460 --> 00:02:22,610
+Paying back your roommates?
+
+60
+00:02:22,760 --> 00:02:24,590
+Penny lines up a PayPal payout.
+
+61
+00:02:25,100 --> 00:02:26,990
+Every action requires your confirmation—
+
+62
+00:02:27,460 --> 00:02:29,010
+nothing moves without your approval.
+
+63
+00:02:29,980 --> 00:02:32,840
+Under the hood, Little Wallet brings the PayPal platform
+
+64
+00:02:32,860 --> 00:02:38,030
+directly into native iOS: Orders v2, Invoicing, Payouts,
+
+65
+00:02:38,180 --> 00:02:40,010
+and real-time webhooks on our Render backend.
+
+66
+00:02:40,560 --> 00:02:42,950
+It’s live today in the PayPal sandbox.
+
+67
+00:02:44,020 --> 00:02:45,510
+No awkward texts.
+
+68
+00:02:45,740 --> 00:02:46,750
+No spreadsheets.
+
+69
+00:02:46,980 --> 00:02:48,430
+No chasing your friends.
+
+70
+00:02:48,700 --> 00:02:49,870
+Little Wallet.
+
+71
+00:02:50,240 --> 00:02:53,090
+Build what’s next with PayPal and AI.

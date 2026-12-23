@@ -118,8 +118,10 @@ struct HomeView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Image("WalletMark").resizable().scaledToFit().frame(width: 46, height: 46)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
             Text("Little Wallet").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.65)
             Spacer()
             Button { settingUp = true } label: {
                 Image(systemName: "gearshape").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.ink)

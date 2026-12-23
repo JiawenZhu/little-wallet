@@ -1,5 +1,7 @@
 # 👛 Little Wallet ✨
 
+> Agent handoff: read [AGENTS.md](AGENTS.md) and maintain [AGENT-CHANGELOG.md](AGENT-CHANGELOG.md) when making changes. The handoff records current release status, open work, and verification limits.
+
 [![Swift](https://img.shields.io/badge/Swift-6.0%20%7C%20SwiftUI-F05138?style=flat&logo=swift&logoColor=white)](https://swift.org)
 [![iOS](https://img.shields.io/badge/iOS-17%2B-000000?style=flat&logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![PayPal Orders v2](https://img.shields.io/badge/PayPal-Orders%20v2-003087?style=flat&logo=paypal&logoColor=white)](https://developer.paypal.com/docs/api/orders/v2/)
@@ -281,6 +283,10 @@ Executed 63 tests, with 0 failures (0 unexpected) in 0.275 (0.298) seconds.
 ### 1. Launch the Companion Server
 The companion server provides the PayPal Orders v2 backend, Webhook receiver, and SSE broadcaster:
 
+- **Live Cloud Deployment**: Deployed on [Render](https://render.com) at `https://little-wallet.onrender.com` on the $7/month Starter tier with persistent disk storage.
+- **Hackathon Hosting Credits**: Backed by a $50 PayPal AI Hackathon hosting credit via `credits.render.com/claim/paypal-ai-hackathon`, ensuring 100% uptime through the judging window (**December 1–15, 2026**) and subsequent months.
+
+To run locally instead:
 ```bash
 git clone https://github.com/JiawenZhu/little-fridge-split.git
 cd little-fridge-split
