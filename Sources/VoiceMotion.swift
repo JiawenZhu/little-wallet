@@ -6,6 +6,7 @@ struct VoiceAura: View {
     /// 0...1, how loud the voice is.
     var level: Double
     var listening: Bool
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let blobs: [(Color, CGFloat, Double, Double)] = [
@@ -30,7 +31,8 @@ struct VoiceAura: View {
                             .position(x: w * (0.5 + 0.38 * cos(t * speed + phase)),
                                       y: h * (0.5 + 0.34 * sin(t * speed * 0.8 + phase * 1.7)))
                             .scaleEffect(1 + level * 0.12)
-                            .opacity(0.75)
+                            // Dark mode keeps the light text readable: only a hint of each colour.
+                            .opacity(scheme == .dark ? 0.2 : 0.75)
                     }
                 }
                 .blur(radius: 70)

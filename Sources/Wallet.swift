@@ -5,7 +5,13 @@ import UIKit
 
 /// Where a payment came from.
 enum PaymentSource: String, Codable {
-    case tap, manual, voice, receipt, financeKit, paypal
+    case tap, manual, voice, receipt, financeKit
+    /// Came from a service the app no longer connects to. Payments saved then still open.
+    case imported
+
+    init(from decoder: Decoder) throws {
+        self = PaymentSource(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .imported
+    }
 
     var label: String {
         switch self {
@@ -14,7 +20,7 @@ enum PaymentSource: String, Codable {
         case .voice: return "Voice"
         case .receipt: return "Receipt"
         case .financeKit: return "Apple Card"
-        case .paypal: return "PayPal"
+        case .imported: return "Imported"
         }
     }
 }
@@ -43,10 +49,13 @@ struct Payment: Identifiable, Codable, Equatable {
     var note: String?
     /// Money friends have paid back for this payment (from settled splits). Filled in for display, never saved.
     var paidBack: Double? = nil
-    /// The payment's id where it came from, like a PayPal transaction id, so it's never imported twice.
-    var externalID: String? = nil
     /// The repeating payment that added this one, like a monthly bill.
     var recurringID: UUID? = nil
+
+    /// Everything but `paidBack`, which always comes from the splits. Saving it once left payments short for good.
+    private enum CodingKeys: String, CodingKey {
+        case id, date, merchant, amount, currencySymbol, card, category, source, items, note, recurringID
+    }
 
     var cents: Int { Int((amount * 100).rounded()) }
     /// What it really cost you: the amount less what friends paid back.
@@ -99,6 +108,9 @@ final class WalletStore: ObservableObject {
         self.defaults = defaults
         if let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode([Payment].self, from: data) {
             transactions = saved
+        } else if let unread = defaults.data(forKey: key) {
+            // Never lose payments this version can't read: keep a copy before anything is saved over them.
+            defaults.set(unread, forKey: key + "-unread")
         }
         lastTapAt = defaults.object(forKey: tapKey) as? Date
         if let data = defaults.data(forKey: recurringKey), let saved = try? JSONDecoder().decode([Recurring].self, from: data) {
@@ -120,6 +132,17 @@ final class WalletStore: ObservableObject {
             if let same = transactions.first(where: { $0.source == .tap && abs($0.date.timeIntervalSince(date)) < 120
                 && $0.cents == Int((amount * 100).rounded()) && $0.merchant.caseInsensitiveCompare(name.isEmpty ? "Apple Pay" : name) == .orderedSame }) {
                 return same
+            }
+            // Or once without the amount and once with it: one payment, with the amount.
+            let shop = name.isEmpty ? "Apple Pay" : name
+            if let index = transactions.firstIndex(where: { $0.source == .tap && abs($0.date.timeIntervalSince(date)) < 120
+                && ($0.cents == 0) != (amount <= 0) && $0.merchant.caseInsensitiveCompare(shop) == .orderedSame }) {
+                if transactions[index].cents == 0 {
+                    transactions[index].amount = amount
+                    if transactions[index].card.isEmpty { transactions[index].card = card.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    save()
+                }
+                return transactions[index]
             }
         }
         let tx = Payment(date: date, merchant: name.isEmpty ? (source == .tap ? "Apple Pay" : "Payment") : name, amount: max(0, amount),
@@ -144,21 +167,10 @@ final class WalletStore: ObservableObject {
 
     func count(in category: SpendCategory) -> Int { transactions.filter { $0.category == category }.count }
 
-    /// Adds payments from PayPal that aren't here yet. Returns how many were new.
-    @discardableResult
-    func importPayments(_ incoming: [Payment]) -> Int {
-        let known = Set(transactions.compactMap(\.externalID))
-        let fresh = incoming.filter { $0.externalID.map { !known.contains($0) } ?? false }
-        guard !fresh.isEmpty else { return 0 }
-        transactions.append(contentsOf: fresh)
-        transactions.sort { $0.date > $1.date }
-        save()
-        return fresh.count
-    }
-
     func update(_ tx: Payment) {
         guard let index = transactions.firstIndex(where: { $0.id == tx.id }) else { return }
         transactions[index] = tx
+        transactions[index].paidBack = nil
         transactions.sort { $0.date > $1.date }
         save()
     }
@@ -271,6 +283,12 @@ final class WalletStore: ObservableObject {
         defaults.synchronize()
         if let saved = defaults.object(forKey: tapKey) as? Date, saved > (lastTapAt ?? .distantPast) { lastTapAt = saved }
         guard let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode([Payment].self, from: data) else { return 0 }
+        // The other copy may have learned the amount of a tap that arrived blank here.
+        for tap in saved where tap.cents > 0 {
+            guard let index = transactions.firstIndex(where: { $0.id == tap.id && $0.cents == 0 }) else { continue }
+            transactions[index].amount = tap.amount
+            if transactions[index].card.isEmpty { transactions[index].card = tap.card }
+        }
         let known = Set(transactions.map(\.id))
         let missing = saved.filter { !known.contains($0.id) && !removed.contains($0.id) }
         guard !missing.isEmpty else { return 0 }
@@ -283,16 +301,6 @@ final class WalletStore: ObservableObject {
         reloadSaved()
         if let data = try? JSONEncoder().encode(transactions) { defaults.set(data, forKey: key) }
     }
-}
-
-enum Theme {
-    static let background = Color(red: 0.97, green: 0.95, blue: 0.91)
-    static let card = Color(red: 1, green: 0.995, blue: 0.98)
-    static let ink = Color(red: 0.18, green: 0.22, blue: 0.19)
-    static let secondary = Color(red: 0.43, green: 0.46, blue: 0.42)
-    static let accent = Color(red: 0.25, green: 0.41, blue: 0.32)
-    static let softGreen = Color(red: 0.88, green: 0.93, blue: 0.86)
-    static let line = Color(red: 0.87, green: 0.86, blue: 0.81)
 }
 
 /// "$1,555,500.00": cents as dollars, with thousands separated.

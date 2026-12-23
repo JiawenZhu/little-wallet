@@ -26,8 +26,8 @@ Suggested entry:
 | App source | `/Users/jiawenzhu/Developer/Little Wallet`; GitHub [JiawenZhu/little-wallet](https://github.com/JiawenZhu/little-wallet), branch `main` |
 | Xcode project | `LittleWallet.xcodeproj`, scheme `LittleWallet`; `project.yml` is the XcodeGen specification. Run `xcodegen generate` when project configuration or source membership requires regeneration, and review the resulting changes. |
 | App identity | Display name **Little Wallet**; existing bundle ID `com.jiawenzhu.littlefridge`; team `C265XC3RH7`; App Store Connect app ID `6826862870`. This is the existing record previously called Little Fridge, not a newly created app record. Do not casually change the bundle ID. |
-| Configuration | `project.yml` sets iOS 17.0 minimum, iPhone and iPad, Swift language setting 5.0, marketing version 1.0, and source build setting 10. Xcode 27.0 was used for the build 11 work on 2026-11-08. Check installed tools before building. |
-| Companion service | `/Users/jiawenzhu/Developer/little-fridge-split`, a separate repository. `Sources/SplitService.swift` uses localhost in Debug and `https://little-fridge-split.onrender.com` in Release; a configured URL alone is not proof of a live or production-ready service. Check that repo and the deployed service before making claims. |
+| Configuration | `project.yml` sets iOS 17.0 minimum, iPhone and iPad, Swift language setting 5.0, marketing version 1.0, and source build setting 12. Xcode 27.1 was used on 2026-12-23. Check installed tools before building. |
+| Companion service | None since 2026-12-23. The old payment server is in the tag `paypal-hackathon` and in `JiawenZhu/little-wallet-server`. A copy still ran at `https://little-wallet.onrender.com` when last checked; TestFlight build 12 and the Devpost links use it, this version does not. |
 | App Store Connect | [Version 1.0 page](https://appstoreconnect.apple.com/apps/6826862870/distribution/ios/version/inflight); [TestFlight](https://appstoreconnect.apple.com/teams/baa99044-0b67-4215-bde1-d1cc40726033/apps/6826862870/testflight). Recheck current status before editing or submitting. |
 | Credentials | Use the existing authorized App Store Connect API key and signing identity for this account. Key ID `SW3QSJVT9J` is an identifier, not the private key. Never put the `.p8`, certificate private key, passwords, tokens, or signing files in this repo or logs. |
 
@@ -36,11 +36,18 @@ Suggested entry:
 - **Brand and icon (2026-11-08):** use the approved cream house-shaped wallet, green clasp and coral cards, with the diagonal translucent green panel and cream stitching. The chosen source is `/Users/jiawenzhu/.codex/generated_images/01a16e98-2d02-7b50-b780-591f1b73f686/exec-c786267c-af4a-48ff-b6ef-17e122338629.png`. App assets are `Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png` and `Sources/Assets.xcassets/WalletMark.imageset/WalletMark.png`; marketing art and verified simulator screenshots are in `design/store-assets/`.
 - **Product-page transition (2026-11-08):** replace Little Fridge images and copy on the Little Wallet product page with accurate Little Wallet material. Use real app screenshots for UI; do not present generated mockups as actual app behavior. Old unassigned media may remain in the Asset Library; do not permanently delete shared assets without considering their other uses.
 - **Banner direction (2026-11-09):** the user approved a more editorial banner that depicts spending, receipts, and shared expenses rather than enlarging the wallet logo. Maintain the icon separately from the banner; use the warm cream, green, and coral visual language.
-- **Apple Pay and PayPal claims:** do not claim direct access to Wallet transaction history. Apple Pay tracking uses a user-configured Shortcuts flow or manual entry. Payment-provider functionality depends on its server, account, environment, and eligibility; validate the actual flow before claiming live payments or production availability.
+- **No PayPal, Venmo or server (2026-12-23):** the owner asked for all of it to be removed because it was never in production. Friends are asked in Messages and marked paid by hand.
+- **Apple Pay claims:** never claim access to Wallet history. Taps come from a Shortcuts automation the person sets up, and iOS sometimes delivers them late, blank or not at all.
 - **Privacy and review:** the previously published App Privacy URL was still the Little Fridge privacy policy at the last inspection. Review the policy, privacy labels, age rating, third-party services, and actual data flows for Little Wallet before submitting. Do not guess privacy declarations or claim the app is ready for review merely because a build is valid.
 - **User control:** preserve unrelated work, and do not submit for App Review, publish, or alter monetization as an incidental side effect. Ask only when a necessary decision or authorization is genuinely missing.
 
-## Current state — observed 2026-11-08
+## Current state — 2026-12-23
+
+- Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
+- 94 tests passed on the iPhone 17e simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
+
+## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
 
 ### Code and design
 
@@ -88,17 +95,23 @@ None recorded. Add an entry before substantial work and remove or update it when
 
 ## Open tasks / known issues
 
-- [ ] Create and publish an accurate Little Wallet privacy policy, update the App Privacy URL, and audit privacy labels against current code, integrations, SDKs, and actual data flows. The linked Little Fridge policy is not an adequate verified substitute.
-- [x] Select Build 12 on App Store Connect for Version 1.0: completed on 2026-11-09. Build 12 is verified Complete in TestFlight and selected under Version 1.0 with the approved wallet icon in Included Assets.
-- [x] Diagnose App Store Connect logo mismatch: verified via `iris/v1` API that the top-left header and Device Preview query the live App Store catalog icon (`74734c31`), which Apple's backend updates automatically upon App Review approval, whereas the actual delivered release binary (Build 12) correctly carries the new wallet icon (`794e6125`).
-- [ ] Reassess age rating, content rights, review information, and any remaining Little Fridge-specific configuration for the wallet app; do not guess attestations or delete historical subscription products as a routine cleanup.
-- [x] Create Internal TestFlight group (`Little Wallet Team`, `c0710fb2-778c-4b74-a086-3c26b4fc0c39`, `hasAccessToAllBuilds: true`) for immediate internal testing and External TestFlight group (`Public Beta`, `65177872-878a-4797-ba70-f28e967654e0`) with shareable Public Link (`https://testflight.apple.com/join/UnAQWW3t`), Build 12 attached (`WAITING_FOR_BETA_REVIEW` as of 2026-11-27). Physical-device verification still recommended.
-- [ ] Review screenshot order, all relevant device sizes/localizations, product-page metadata, and any unused old Asset Library content. New iPhone home screenshot was last in the set at the last check.
-- [ ] Verify PayPal/Venmo sandbox and production eligibility, backend deployment, webhook behavior, real-device flows, and actual account permissions before making live-payment or privacy claims.
-- [ ] Review README and other public materials for stale branding, screenshots, and unsupported guarantees; keep published descriptions consistent with verified app behavior.
-- [ ] Commit or otherwise preserve the existing uncommitted logo, screenshot, documentation, and layout changes only when authorized; never overwrite another agent's work.
+Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list. Finished earlier: build 12 selected for version 1.0; the App Store Connect icon mismatch explained (Apple refreshes it after approval); internal and public TestFlight groups created (`https://testflight.apple.com/join/UnAQWW3t`).
+
+Safe install on the owner's phone, which has a separate Little Fridge app on the legacy id: build with `PRODUCT_BUNDLE_IDENTIFIER=com.jiawenzhu.littlewallet`, then install that build with `xcrun devicectl device install app`.
 
 ## Change log
+
+### 2026-12-23 — Claude Code — PayPal and Venmo removed, app redesigned, taps show the amount
+- Changed:
+  - Removed the server (`backend/`, `render.yaml`), PayPal and Venmo code, screens, tests and Devpost docs. The old version is tagged `paypal-hackathon`.
+  - New tab bar, Home with a month chart, Activity with search and filters, Friends, Settings, dark mode, large-text layouts.
+  - An Apple Pay tap now says "You spent $9.44 at Chipotle" in its notification and on Home, finds the amount when Shortcuts puts it in the wrong blank, and appears at once in an open app.
+  - Fixed 18 bugs from a code review, among them: editing a paid-back payment lowered it for good; an amount couldn't be edited; splitting again counted the debt twice; tax and tip were left out of one-item splits; Penny wrote to both friends named Sam; unreadable Say it screen in dark mode.
+  - Added `scripts/test.sh` and `scripts/shots.sh`; rewrote `AGENTS.md` and `README.md`; new README screenshots from demo data.
+- Verified: 94 tests, 0 failures (iPhone 17e simulator, Xcode 27.1). Main screens looked at in light, dark and accessibility-large on iPhone, and in light on iPad. The tap action, its banner, and opening a payment over another sheet were run in the simulator.
+- Not done / caveats: no real tap at a store, no real Messages send (the simulator has none), receipt scanning not re-run with a camera. Payments saved from PayPal or Venmo earlier keep their names. Render was not touched; its service may fail its next deploy because `backend/` is gone.
+- Commit: the commit that adds this entry.
+
 
 ### 2026-11-27 — Antigravity — Deployed interactive web bill splitter to Render, created TestFlight Public Beta link (`UnAQWW3t`), and updated Devpost
 - Changed:

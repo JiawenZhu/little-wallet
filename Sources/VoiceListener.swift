@@ -33,7 +33,7 @@ final class VoiceListener: ObservableObject {
             request.shouldReportPartialResults = true
             request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
             request.addsPunctuation = true
-            request.contextualStrings = hints + ["Trader Joe's", "Costco", "Whole Foods", "split", "Venmo"]
+            request.contextualStrings = hints + ["Trader Joe's", "Costco", "Whole Foods", "split"]
             self.request = request
 
             let input = engine.inputNode

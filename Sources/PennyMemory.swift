@@ -9,7 +9,7 @@ struct PennyTurn: Identifiable, Equatable, Codable {
     var date: Date = .now
 }
 
-/// Something Penny did in PayPal after you confirmed it.
+/// A message Penny wrote that you sent.
 struct PennyDone: Identifiable, Equatable, Codable {
     var id = UUID()
     var text: String
@@ -36,7 +36,7 @@ struct PennyContext: Equatable, Codable {
     var people: [String] = []
     var action: Action?
     var updated: Date?
-    /// An action Penny asked a question about ("Who should I refund?"), so "Sam", "5" or "ok" finish it.
+    /// An action Penny asked a question about ("Who should I ask?"), so "Sam", "5" or "ok" finish it.
     var pending: Action?
     var pendingAt: Date?
 
@@ -139,8 +139,18 @@ final class PennyChat: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
-            turns = saved.turns.filter { $0.answer != nil }
+            turns = saved.turns.filter { $0.answer != nil }.map { turn in
+                var turn = turn
+                // Boxes from earlier versions may offer things Penny no longer does.
+                turn.answer?.followUps.removeAll { question in
+                    guard case .act(let request) = question.intent else { return false }
+                    return !PennyPlanner.canWrite(request)
+                }
+                return turn
+            }
             context = saved.context
+            if let kind = context.action?.kind, !["remind", "request"].contains(kind) { context.action = nil }
+            if let kind = context.pending?.kind, kind != "request" { context.pending = nil }
             done = saved.done
             facts = saved.facts
         }
@@ -225,8 +235,8 @@ final class PennyChat: ObservableObject {
             return Insight(text: "Got it. I'll remember that \(fact).")
         }
         if lower.range(of: #"what (did|have) you (send|sent|do|done)|did (that|it) (send|go through)|did you send"#, options: .regularExpression) != nil {
-            guard !done.isEmpty else { return Insight(text: "I haven't sent anything yet. I only act after you tap confirm.") }
-            return Insight(text: "Here's what I've sent for you.",
+            guard !done.isEmpty else { return Insight(text: "Nothing yet. I only write messages; you send them.") }
+            return Insight(text: "Here's what you've sent with me.",
                            rows: done.suffix(5).reversed().map { InsightRow(emoji: "✅", title: $0.text, detail: $0.date.formatted(.dateTime.month(.abbreviated).day()), value: "") })
         }
         return nil

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Add any payment the way Venmo takes an amount: a big number that builds as you tap your own keypad, then the
+/// Add any payment, amount first: a big number that builds as you tap the keypad, then the
 /// details — what for, category, card, when. Also edits a saved payment (straight to the details).
 struct AddPaymentSheet: View {
     @ObservedObject var store: WalletStore
@@ -94,9 +94,9 @@ struct AddPaymentSheet: View {
         VStack(spacing: 0) {
             Spacer(minLength: 10)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("$").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(Theme.secondary)
+                Text("$").font(.system(size: 44, weight: .bold, design: .rounded)).foregroundStyle(Theme.secondary)
                 Text(shownAmount)
-                    .font(.system(size: shownAmount.count > 9 ? 56 : shownAmount.count > 6 ? 68 : 84, weight: .heavy, design: .rounded))
+                    .font(.system(size: shownAmount.count > 9 ? 56 : shownAmount.count > 6 ? 68 : 84, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(amountText.isEmpty ? Theme.secondary.opacity(0.4) : Theme.ink)
                     .contentTransition(.numericText())
@@ -118,7 +118,7 @@ struct AddPaymentSheet: View {
             Button { go(.details) } label: {
                 Text("Next").font(.title3.weight(.bold)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 58)
-                    .background(Theme.accent.opacity(amount > 0 ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(Theme.fill.opacity(amount > 0 ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
             .buttonStyle(.plain).disabled(amount <= 0)
             .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
@@ -184,16 +184,14 @@ struct AddPaymentSheet: View {
     }
 
     private var amountPill: some View {
-        Button { if editing == nil { go(.amount) } } label: {
+        Button { go(.amount) } label: {
             HStack(spacing: 10) {
                 CategoryIcon(category: category, size: 44)
                     .id(category).transition(.scale.combined(with: .opacity))
-                Text("$" + shownAmount).font(.system(size: 34, weight: .heavy, design: .rounded)).monospacedDigit()
+                Text("$" + shownAmount).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
-                if editing == nil {
-                    Image(systemName: "pencil").font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
-                }
+                Image(systemName: "pencil").font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -258,7 +256,7 @@ struct AddPaymentSheet: View {
                                 .overlay(alignment: .topTrailing) {
                                     if on {
                                         Image(systemName: "checkmark.circle.fill").font(.title3)
-                                            .foregroundStyle(.white, Theme.accent).padding(6)
+                                            .foregroundStyle(.white, Theme.fill).padding(6)
                                             .transition(.scale.combined(with: .opacity))
                                     }
                                 }
@@ -331,7 +329,7 @@ struct AddPaymentSheet: View {
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).frame(height: 38)
-            .background(on ? Theme.accent : Theme.background, in: Capsule())
+            .background(on ? Theme.fill : Theme.background, in: Capsule())
             .foregroundStyle(on ? .white : Theme.ink)
         }
         .buttonStyle(.plain)
@@ -354,6 +352,7 @@ struct AddPaymentSheet: View {
                         .monospacedDigit()
                         Button { withAnimation(.snappy) { items.removeAll { $0.id == item.id } } } label: {
                             Image(systemName: "minus.circle.fill").foregroundStyle(Theme.secondary.opacity(0.6))
+                            .frame(width: 44, height: 44).contentShape(Rectangle()).padding(.horizontal, -10)
                         }
                         .buttonStyle(.plain).accessibilityLabel("Remove \(item.name)")
                     }
@@ -378,7 +377,7 @@ struct AddPaymentSheet: View {
                 Image("PennyFace").resizable().scaledToFill().frame(width: 44, height: 44).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Split it with friends").font(.headline).foregroundStyle(Theme.ink)
-                    Text(splitAfter ? "Penny will help you send the links next." : "Shared this one? Get paid back.")
+                    Text(splitAfter ? "Next, pick who shared it." : "Shared this one? Get paid back.")
                         .font(.caption).foregroundStyle(Theme.secondary)
                 }
                 Spacer()
@@ -397,7 +396,7 @@ struct AddPaymentSheet: View {
             Text(canSave ? (repeats && bill == nil ? "Repeat $\(shownAmount) \(every.short.lowercased())" : "Save $\(shownAmount)") : merchant.isEmpty ? "Say what it was for" : "Add an amount")
                 .font(.title3.weight(.bold)).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).frame(height: 58)
-                .background(Theme.accent.opacity(canSave ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(Theme.fill.opacity(canSave ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .contentTransition(.numericText())
         }
         .buttonStyle(.plain).disabled(!canSave)
@@ -443,7 +442,7 @@ struct AddPaymentSheet: View {
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(repeats ? .white : Theme.accent)
                         .frame(width: 44, height: 44)
-                        .background(repeats ? Theme.accent : Theme.softGreen, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(repeats ? Theme.fill : Theme.softGreen, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .rotationEffect(.degrees(repeats ? 180 : 0))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(repeats ? "Repeats \(every.phrase)" : "Repeat this payment").font(.headline).foregroundStyle(Theme.ink)
@@ -451,7 +450,7 @@ struct AddPaymentSheet: View {
                         Text(repeatSubtitle).font(.caption).foregroundStyle(Theme.secondary)
                     }
                     Spacer()
-                    Capsule().fill(repeats ? Theme.accent : Theme.line)
+                    Capsule().fill(repeats ? Theme.fill : Theme.line)
                         .frame(width: 50, height: 30)
                         .overlay(alignment: repeats ? .trailing : .leading) {
                             Circle().fill(.white).padding(3).shadow(color: .black.opacity(0.12), radius: 2, y: 1)
@@ -512,7 +511,7 @@ struct AddPaymentSheet: View {
                             Text(preset.name).font(.subheadline.weight(.semibold))
                         }
                         .padding(.horizontal, 12).frame(height: 36)
-                        .background(on ? Theme.ink : Theme.card, in: Capsule())
+                        .background(on ? Theme.fill : Theme.card, in: Capsule())
                         .overlay(Capsule().strokeBorder(Theme.line, lineWidth: on ? 0 : 1))
                         .foregroundStyle(on ? .white : Theme.ink)
                     }
@@ -562,11 +561,11 @@ struct AddPaymentSheet: View {
     private func calendarPage(_ day: Date, done: Bool) -> some View {
         VStack(spacing: 0) {
             Text(day.formatted(.dateTime.month(.abbreviated)).uppercased())
-                .font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                .font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).frame(height: 17)
                 .background(done ? Theme.secondary : Color(hex: "#D9734A"))
             Text(day.formatted(.dateTime.day()))
-                .font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
+                .font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
                 .frame(height: 30)
             Text(done ? (Calendar.current.isDateInToday(day) ? "Today" : "Added") : "$" + shownAmount)
                 .font(.system(size: 10, weight: .bold, design: .rounded)).monospacedDigit()
@@ -581,7 +580,7 @@ struct AddPaymentSheet: View {
         .shadow(color: .black.opacity(0.06), radius: 3, y: 2)
         .overlay(alignment: .topTrailing) {
             if done {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(.white, Theme.accent)
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(.white, Theme.fill)
                     .offset(x: 5, y: -5)
             }
         }
@@ -691,7 +690,7 @@ private struct Line: Shape {
     }
 }
 
-/// Little Wallet's own number pad: big round keys, like Venmo's.
+/// Little Wallet's own number pad: big keys that are easy to hit.
 struct Keypad: View {
     enum Key: Equatable {
         case digit(Int), point, delete
@@ -724,7 +723,7 @@ struct Keypad: View {
                 Group {
                     switch key {
                     case .digit(let d): Text("\(d)").font(.system(size: 30, weight: .semibold, design: .rounded))
-                    case .point: Text(".").font(.system(size: 34, weight: .heavy, design: .rounded))
+                    case .point: Text(".").font(.system(size: 34, weight: .bold, design: .rounded))
                     case .delete: Image(systemName: "delete.left").font(.system(size: 22, weight: .semibold))
                     }
                 }

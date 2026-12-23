@@ -4,6 +4,8 @@ import UIKit
 /// Your categories: add your own, change any name, emoji, icon or colour, drag to reorder, remove what you don't use.
 struct CategoriesSheet: View {
     @ObservedObject var store: WalletStore
+    /// Opened inside Settings, which brings its own navigation bar.
+    var pushed = false
     @ObservedObject private var library = CategoryLibrary.shared
     @Environment(\.dismiss) private var dismiss
 
@@ -13,14 +15,23 @@ struct CategoriesSheet: View {
     @State private var ticks = 0
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if pushed { content } else {
+                NavigationStack { content.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } } }
+            }
+        }
+        .tint(Theme.accent)
+        .sensoryFeedback(.selection, trigger: ticks)
+    }
+
+    private var content: some View {
             List {
                 Section {
                     Button { adding = true } label: {
                         HStack(spacing: 14) {
                             Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
                                 .frame(width: 40, height: 40)
-                                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Add a category").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                                 Text("Pick an emoji or an icon").font(.caption).foregroundStyle(Theme.secondary)
@@ -84,9 +95,6 @@ struct CategoriesSheet: View {
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Categories")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
-            }
             .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                                 titleVisibility: .visible, presenting: removing) { info in
                 Button("Remove", role: .destructive) {
@@ -98,9 +106,6 @@ struct CategoriesSheet: View {
             }
             .sheet(item: $editing) { info in CategoryEditor(store: store, original: info) }
             .sheet(isPresented: $adding) { CategoryEditor(store: store, original: nil) }
-        }
-        .tint(Theme.accent)
-        .sensoryFeedback(.selection, trigger: ticks)
     }
 
     private func row(_ info: CategoryInfo) -> some View {

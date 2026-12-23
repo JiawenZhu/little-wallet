@@ -99,6 +99,34 @@ final class WalletTests: XCTestCase {
         XCTAssertNotNil(store.lastTapAt)
     }
 
+    func testTheAmountIsFoundWhereverShortcutsPutsIt() {
+        func read(_ merchant: String, _ amount: String, _ card: String = "Apple Card") -> String {
+            let tap = TapReader.read(merchant: merchant, amount: amount, card: card)
+            return "\(tap.merchant)|\(String(format: "%.2f", tap.amount))|\(tap.card)"
+        }
+        XCTAssertEqual(read("Chipotle", "$9.44"), "Chipotle|9.44|Apple Card")
+        XCTAssertEqual(read("Chipotle", "9.44"), "Chipotle|9.44|Apple Card")
+        XCTAssertEqual(read("Chipotle", "USD 9.44"), "Chipotle|9.44|Apple Card")
+        XCTAssertEqual(read("Chipotle", "1.234,56 €"), "Chipotle|1234.56|Apple Card")
+        XCTAssertEqual(read("Chipotle", "Chipotle 0123 $9.44"), "Chipotle|9.44|Apple Card", "the whole input in the amount's blank")
+        XCTAssertEqual(read("Chipotle $9.44", ""), "Chipotle|9.44|Apple Card", "the whole input in the shop's blank")
+        XCTAssertEqual(read("$9.44", "Chipotle"), "Chipotle|9.44|Apple Card", "swapped")
+        XCTAssertEqual(read("7-Eleven", ""), "7-Eleven|0.00|Apple Card", "a number in a shop's name is not a price")
+        XCTAssertEqual(read("Chipotle", "Chipotle 0123"), "Chipotle|0.00|Apple Card", "nor is a store number")
+    }
+
+    func testATapThatArrivesTwiceKeepsTheAmount() {
+        let store = freshStore()
+        store.add(merchant: "Chipotle", amount: 0, source: .tap)
+        store.add(merchant: "Chipotle", amount: 9.44, card: "Apple Card", source: .tap)
+        XCTAssertEqual(store.transactions.map(\.cents), [944])
+        XCTAssertEqual(store.transactions.first?.card, "Apple Card")
+        store.add(merchant: "Chipotle", amount: 0, source: .tap)
+        XCTAssertEqual(store.transactions.map(\.cents), [944], "a blank repeat changes nothing")
+        store.add(merchant: "Uber", amount: 0, source: .tap)
+        XCTAssertEqual(store.transactions.count, 2, "another shop is another payment")
+    }
+
     func testTheShortcutsActionSavesAPayment() async throws {
         let before = WalletStore.shared.transactions.count
         var intent = LogPaymentIntent()
@@ -136,8 +164,8 @@ final class WalletTests: XCTestCase {
         let sam = SplitPerson(id: "f1", name: "Sam", colorIndex: 1), eva = SplitPerson(id: "f2", name: "Eva", colorIndex: 2)
         let split = SentSplit(id: "s1", title: "Groceries", method: "Card", createdAt: .now, total: "158.00", itemIDs: [tx.id],
                               people: [sam, eva], shares: [
-                                "f1": SplitShare(name: "Sam", total: "52.67", status: "sent", link: ""),
-                                "f2": SplitShare(name: "Eva", total: "52.66", status: "paid", link: ""),
+                                "f1": SplitShare(name: "Sam", total: "52.67", status: "sent"),
+                                "f2": SplitShare(name: "Eva", total: "52.66", status: "paid"),
                               ])
         let service = SplitService(defaults: UserDefaults(suiteName: "net-\(UUID().uuidString)")!)
         service.adopt(split)
@@ -147,32 +175,34 @@ final class WalletTests: XCTestCase {
         XCTAssertEqual(service.netted([freshStore().add(merchant: "Uber", amount: 18, source: .tap)])[0].paidBack, nil)
     }
 
-    func testVenmoSplitsStayOnThePhoneWithEachExactShare() async {
-        let service = SplitService(defaults: UserDefaults(suiteName: "venmo-\(UUID().uuidString)")!)
+    func testASplitKeepsEachExactShare() {
+        let service = SplitService(defaults: UserDefaults(suiteName: "split-\(UUID().uuidString)")!)
         let me = SplitPerson(id: "me", name: "Evan", colorIndex: 0, isMe: true)
         let sam = SplitPerson(id: "f1", name: "Sam", colorIndex: 1), eva = SplitPerson(id: "f2", name: "Eva", colorIndex: 2)
-        let split = service.recordVenmo(title: "Groceries", method: "Apple Pay", people: [me, sam, eva], itemIDs: [UUID()],
-                                        emojis: "🛒", totals: ["me": 1000, "f1": 1250, "f2": 750])
-        XCTAssertTrue(split.id.hasPrefix(SplitService.venmoPrefix))
+        let split = service.record(title: "Groceries", method: "Apple Pay", people: [me, sam, eva], itemIDs: [UUID()],
+                                   emojis: "🛒", totals: ["me": 1000, "f1": 1250, "f2": 750])
         XCTAssertEqual(split.shares["f1"]?.total, "12.50", "each friend gets their own amount")
         XCTAssertEqual(split.shares["f2"]?.total, "7.50")
         XCTAssertNil(split.shares["me"], "you're never asked to pay yourself")
         service.markRequested(split: split.id, person: "f1")
         XCTAssertEqual(service.splits.first?.shares["f1"]?.status, "requested")
-        service.markPaidByHand(split: split.id, person: "f1", via: "Venmo")
-        let refreshed = await service.refresh(split.id)
-        XCTAssertEqual(refreshed?.shares["f1"]?.status, "paid", "no server to undo it")
+        service.markPaid(split: split.id, person: "f1", via: "Apple Cash")
+        XCTAssertEqual(service.splits.first?.shares["f1"]?.paidVia, "Apple Cash")
+        service.markRequested(split: split.id, person: "f1")
+        XCTAssertEqual(service.splits.first?.shares["f1"]?.status, "paid", "asking again never undoes a payment")
         XCTAssertEqual(SettleBalance.from(service.splits).first { $0.person.id == "f2" }?.owed, 750)
-        XCTAssertEqual(Venmo.note(title: "Groceries", emojis: "🛒"), "🛒 Groceries split · Little Wallet 👛")
+        service.markUnpaid(split: split.id, person: "f1")
+        XCTAssertEqual(SettleBalance.from(service.splits).first { $0.person.id == "f1" }?.owed, 1250)
     }
 
-    func testVenmoProfileLinksGiveTheUsername() {
-        XCTAssertEqual(Venmo.username(fromLink: "https://venmo.com/u/Jing-Allen"), "Jing-Allen")
-        XCTAssertEqual(Venmo.username(fromLink: "https://account.venmo.com/u/simon-Luo-1?ref=share"), "simon-Luo-1")
-        XCTAssertEqual(Venmo.username(fromLink: "Check me out on Venmo! https://venmo.com/Andrew-Kim-180"), "Andrew-Kim-180")
-        XCTAssertNil(Venmo.username(fromLink: "https://venmo.com/code?user_id=123"), "a QR code link has no username")
-        XCTAssertEqual(Venmo.recipient("https://venmo.com/u/Jing-Allen"), "Jing-Allen")
-        XCTAssertEqual(Venmo.recipient("(312) 555-0199"), "3125550199", "a contact's phone works as a Venmo recipient")
+    func testPhonesAndEmailsAreTidied() {
+        XCTAssertEqual(Contact.clean("(312) 555-0199"), "3125550199")
+        XCTAssertEqual(Contact.clean("+1 312-555-0199"), "3125550199")
+        XCTAssertEqual(Contact.clean("+44 20 7946 0958"), "+442079460958")
+        XCTAssertEqual(Contact.clean(" Sam@Example.com "), "sam@example.com")
+        XCTAssertNil(Contact.clean("@jing-allen"), "a username can't get a message")
+        XCTAssertNil(Contact.clean("12345"))
+        XCTAssertEqual(Contact.label("3125550199"), "(312) 555-0199")
     }
 
     func testSettingALinePriceWhileSplitting() {

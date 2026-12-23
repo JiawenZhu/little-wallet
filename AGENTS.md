@@ -1,11 +1,139 @@
-# Instructions for every agent working on Little Wallet
+# Little Wallet: instructions for every agent
 
-1. Before changing anything, read [AGENT-CHANGELOG.md](AGENT-CHANGELOG.md), especially its current state, decisions, open tasks, and newest entries. Check `git status` and any more specific instructions for the files you will touch.
-2. This repository is the Little Wallet iOS source of truth. Preserve existing and other agents' work; do not reset, overwrite, or revert unrelated changes. Coordinate before working on the same files or release.
-3. After every change, update `AGENT-CHANGELOG.md`: add a dated entry, update current state and open tasks, record validation and limitations, and identify any uncommitted work. Keep entries brief and link to details when useful. Documentation-only changes should be logged too.
-4. Verify claims against the current code and live platform state. Clearly distinguish local builds, simulator or device tests, uploaded builds, TestFlight distribution, selected App Store versions, review submissions, and public releases. Do not represent sandbox or demo data as production proof.
-5. Protect private keys, credentials, provisioning profiles, user data, and payment information. Do not commit secrets or print credential contents. Use existing signing and credentials; do not change signing configuration or publish, submit, send messages, commit, or push unless authorized for the current task.
-6. Little Wallet currently uses the legacy bundle identifier `com.jiawenzhu.littlefridge` and the same App Store Connect record previously used for Little Fridge. Installing a build with that identifier can replace an existing app on a device. Check the target and user intent before installing or changing identifiers; never wipe app data to make a test work.
-7. Run checks appropriate to the change and record the exact outcome. Do not claim an install, payment, submission, deployment, or live result that you did not verify. For documentation-only work, a build or device install is not required.
+Little Wallet is a private spending tracker for iPhone and iPad. An Apple Pay tap, a typed amount, a spoken sentence or a receipt photo becomes a payment; the app shows where the month went, splits bills with friends, and Penny answers questions. Payments stay on the device. There is no account, no server and no payment provider.
 
-User instructions in the active conversation take precedence over these project instructions.
+This file says **how to work** and **what to do next**. [AGENT-CHANGELOG.md](AGENT-CHANGELOG.md) says **what happened**. Read both before changing anything, and update both when you finish.
+
+## 1. Rules
+
+1. **Protect other people's work.** Run `git status` first. Never reset, overwrite or revert changes you didn't make.
+2. **Never commit secrets.** `Config/Secrets.xcconfig` is ignored and stays that way. Don't print it. No keys, tokens, `.p8` files, profiles, or personal data. `upload_youtube.js` is untracked on purpose. Commercial video and audio files never go to GitHub.
+3. **Never lose a person's payments.** Saved data must keep opening. Don't rename a saved key or a coded field without a fallback and a test in `UpgradeTests`.
+4. **Say only what you verified.** Keep simulator, real device, TestFlight and App Store results apart. Demo data isn't proof of a real Apple Pay tap.
+5. **PayPal and Venmo were removed on 2026-12-23 at the owner's request.** Don't bring them back, or any server, unless the owner asks. The old version is the git tag `paypal-hackathon`.
+6. **The bundle id is `com.jiawenzhu.littlefridge`** (a leftover). Don't change it or the signing. Installing it on the owner's phone would replace a different app; the changelog has the safe command.
+7. **Call it Little Wallet**, never Little Fridge.
+
+Only when the owner asks: TestFlight uploads, App Store changes, installs on a real phone, anything on Render or Devpost, new paid services, new dependencies, deleting saved data, force-pushing.
+
+## 2. The 8-hourly run
+
+One run makes **one** improvement that a person would notice, finishes it, and leaves the repo better documented. Small and finished beats large and half done.
+
+1. **Look.** Read this file and the newest changelog entries. Run `git status` and `git fetch`.
+   - Uncommitted changes in tracked files belong to someone else. Leave them alone and work in a separate copy: `git worktree add ../little-wallet-auto origin/main`. Remove that copy at the end only if everything in it was pushed.
+   - Local `main` behind `origin/main`: `git pull --ff-only`. If the two have diverged, stop and report it.
+2. **Check health.** Run `scripts/test.sh`. If a test fails, fixing that is this run's job.
+3. **Choose.** Take the top open item in section 6 that you can finish and verify here. Skip any marked *owner*.
+4. **Reproduce or picture it first.** For a bug, write the failing test. For design, take the "before" screenshot.
+5. **Change it.** Follow sections 4 and 5. Stay within the item.
+6. **Verify.**
+   - `scripts/test.sh` ends with `PASSED`.
+   - Screenshot each changed screen in light, dark and `accessibility-large`, and on iPad if the layout changed. **Open the pictures and look**: clipped text, low contrast, overlap, wrong numbers.
+   - Use the changed feature the way a person would, not only through tests.
+7. **Look for the next problem.** Spend a few minutes on one screen from the rotation in section 7. Add what you find to section 6 with a way to reproduce it.
+8. **Write it down.** Tick or remove the item in section 6, add one line to section 8, and add a changelog entry.
+9. **Publish.** Review `git diff`, and run the secret check below. Commit to `main` with a plain message, then `git push origin main`. Never force. If tests fail or something can't be verified, don't push it: undo only your own edits, and record what you learned.
+
+Stop and report instead of guessing when an item needs the owner's decision. If nothing is worth changing, say so in section 8 and stop; don't invent work.
+
+Secret check, after staging and again after committing. It must end with `No secrets found.`:
+
+```bash
+python3 scripts/secrets.py
+```
+
+## 3. Build, test, look
+
+```bash
+scripts/test.sh                                              # build, then every test ("iPhone 17")
+scripts/shots.sh "iPhone 17" dark home activity friends penny # pictures in build/shots/
+scripts/shots.sh "iPhone 17e" light accessibility-large home  # the largest text most people use
+WAIT=9 scripts/shots.sh "iPad Pro 11-inch (M5)" light home    # any simulator from `xcrun simctl list devices available`
+xcodegen generate                                            # after adding, renaming or deleting a file
+```
+
+- Use these scripts rather than plain `xcodebuild test`, which can hang for ten minutes after the tests finish. An older Xcode builds but never starts the tests; the scripts choose the newest one.
+- Give one simulator to one `xcodebuild` at a time.
+- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification).
+- Notifications must be allowed in that simulator for the tap banner to show.
+- Tests that depend on the date take a date. Never write one that passes only this month.
+
+## 4. Where things are
+
+| Area | Files in `Sources/` |
+| --- | --- |
+| Start, tabs, what's open on top | `LittleWalletApp`, `RootView` (`AppRouter`, + menu) |
+| Payments and saving | `Wallet` (`Payment`, `WalletStore`) |
+| Apple Pay taps | `PaymentIntents` (`LogPaymentIntent`, `TapReader`, `TapSignal`), `TapNotifier`, `TapSetupSheet` |
+| Home | `HomeView`, `MonthPace` (the chart), `MonthSheets` |
+| Activity | `ActivityView` (`PaymentFilter`) |
+| Adding | `AddPaymentSheet`, `VoiceAddSheet`, `VoiceAgent`, `VoiceListener`, `VoiceMotion`, `ReceiptScanSheet`, `ReceiptReader`, `ReceiptVault` |
+| Bills that repeat | `Recurring`, `SettingsSheet` (`RepeatingSheet`) |
+| Friends and splits | `SplitSheet`, `SplitService`, `FriendsView`, `FriendPicker`, `MessagesRequest` |
+| Penny | `AskView`, `AskAgent`, `Insights` (answers), `PennyActions` (messages), `PennyMemory` |
+| Categories, cards, reports | `Categories`, `CategoriesSheet`, `PayMethods`, `ReportSheet`, `ExpenseReport` |
+| Look | `Theme` |
+
+Things that are easy to get wrong:
+
+- **The Apple Pay action can run in its own process.** `WalletStore.save()` merges what's on disk first (`reloadSaved()`). Keep that, or an open app overwrites a tap.
+- **`Payment.paidBack` is display only.** `SplitService.netted` fills it in; it is never saved. Totals use `spent`, not `amount`.
+- **Money is integer cents** when shared out (`SplitMath`), so shares always add up.
+- **iOS hides card details.** A tap gives the shop, amount and card name at most, and sometimes a blank amount or nothing at all. The app can't read Wallet history, and must never claim to.
+- **Penny never sends anything.** She writes a message, and the person sends it in Messages. Numbers come from code, never from the language model.
+- **The app can't see money arrive.** A friend's share is paid when the person taps Paid.
+- **"Little Fridge" and "venmo" in code** are only old saved keys and the bundle id.
+
+## 5. Design
+
+- Warm paper background, white cards, deep green, coral as the accent. Rounded numbers. One clear action per screen.
+- Take colours from `Theme`; each has a light and a dark value. **White text sits on `Theme.fill` or `Theme.hero`, never on `Theme.accent`**, which is pale mint in dark mode.
+- Anything drawn on a picture that doesn't change with the mode (cards, reports) needs a fixed colour.
+- Use `cardSurface`, `SectionHeader`, `PrimaryButtonStyle`, `PressableStyle` and `readableWidth` before making new ones.
+- Tap targets are at least 44 × 44 points. Every icon button has a label. Colour is never the only signal.
+- Use text styles, not fixed sizes. At accessibility sizes, rows stack instead of cutting names off.
+- Respect Reduce Motion. Motion explains a change; it doesn't decorate.
+- Write plainly and briefly. Say what happened and what to do next. No jargon, no blame, no false promises.
+
+## 6. What to do next
+
+Highest first. Each item says how to know it's done.
+
+### Fix
+- [ ] **Real Apple Pay tap** *(owner)*. Tap a card at a store with the new build and the automation on. Done when the notification and Home show the right shop and amount. If nothing arrives, record the iOS version and what Shortcuts shows.
+- [ ] **Changing a payment's amount after splitting it** leaves the friends' shares at the old amount. Reproduce: split $40, edit it to $60, open Friends. Done when the person is told and can split again.
+- [ ] **Refunds.** A tap or typed amount can't be negative, so a return can't be recorded. Done when a refund lowers the month, its category and the report, with tests.
+- [ ] **Undo after deleting** a payment, split or bill. Deleting asks first but is final. Done when an Undo shows for a few seconds and restores the receipt too.
+- [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`. Done when each is readable and at least 44 points tall.
+
+### Improve
+- [ ] **When taps stop arriving**, say so. Settings shows the last tap; Home should suggest checking the automation after an unusually long gap for that person, without nagging.
+- [ ] **Monthly budget**: one number, shown against the pace line, off until set. Penny can answer "am I on track?".
+- [ ] **Backup and restore** to a file the person keeps. Payments live only on one device today. Done when an export restores payments, splits, bills, categories and receipts on a clean install.
+- [ ] **Home Screen widget** with the month's total and the last payment. It needs shared storage (an App Group), which touches signing: *owner* first.
+- [ ] **iPad**: Activity is one stretched column. Try a list with details beside it.
+- [ ] **First launch**: one short screen offering the three ways to add a payment and the tap setup.
+- [ ] **Other currencies**: `dollars()` and the reports assume US dollars.
+- [ ] **VoiceOver pass** on the chart, split sheet and voice screen.
+- [ ] **Big lists**: measure Home and Activity with 5,000 payments; `netted()` runs on every redraw.
+
+### Before the App Store
+- [ ] **Privacy policy** *(owner)*. The App Privacy link still opened Little Fridge's policy when last checked. Little Wallet needs its own, and labels that match what the app does now: no server or account. Speech is recognised on the device where iOS supports it, and by Apple otherwise (`VoiceListener`).
+- [ ] **Store text and screenshots** *(owner)*. Remove PayPal and Venmo claims, and use the new screens. Check the age rating and content rights.
+- [ ] **New TestFlight build** *(owner)*. Build 12 is the old version with PayPal; raise `CURRENT_PROJECT_VERSION` first.
+- [ ] **Old server** *(owner)*. `little-wallet.onrender.com` still runs, and the app no longer uses it. Build 12 and the Devpost page do.
+
+## 7. Screens to check, in turn
+
+One per run; move the arrow to the next one.
+
+→ Home · Activity · Payment details · Type it · Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
+
+Try it empty, with one payment, with many, with long names, with a $0 tap, in dark mode, at large text, on iPad, and with the keyboard up.
+
+## 8. Run log
+
+Newest first, one line each: date, what changed, tests, commit.
+
+- 2026-12-23: PayPal, Venmo and the server removed; new tabs, dark mode, Activity and Settings; taps show what was spent; 18 review bugs fixed. 94 tests passed.

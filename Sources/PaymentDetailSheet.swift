@@ -30,7 +30,7 @@ struct PaymentDetailSheet: View {
                                 Label("Apple Pay didn't share the amount — add it", systemImage: "pencil")
                                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                                     .frame(maxWidth: .infinity).frame(height: 46)
-                                    .background(Color(hex: "#D9734A"), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .background(Theme.coralFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -40,7 +40,7 @@ struct PaymentDetailSheet: View {
                         splitButton(tx)
                         Button(role: .destructive) { confirmingDelete = true } label: {
                             Label("Delete payment", systemImage: "trash").font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color(red: 0.75, green: 0.27, blue: 0.22))
+                                .foregroundStyle(Theme.danger)
                                 .frame(maxWidth: .infinity).frame(height: 44)
                         }
                         .buttonStyle(.plain)
@@ -88,9 +88,9 @@ struct PaymentDetailSheet: View {
             CategoryIcon(category: tx.category, size: 96)
             Text(tx.merchant).font(.system(.title2, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text(tx.formattedAmount).font(.system(size: 48, weight: .heavy, design: .rounded)).monospacedDigit()
+            Text(tx.formattedAmount).font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Theme.ink)
-            Text(tx.date.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute()))
+            Text(tx.date.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())).multilineTextAlignment(.center)
                 .font(.subheadline).foregroundStyle(Theme.secondary)
             if let back = splits.netted([tx]).first?.paidBack, back > 0 {
                 HStack(spacing: 8) {
@@ -249,7 +249,7 @@ struct PaymentDetailSheet: View {
                   systemImage: mark == .settled ? "checkmark.circle.fill" : "person.2.fill")
                 .font(.headline).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).frame(height: 56)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("payment-split")

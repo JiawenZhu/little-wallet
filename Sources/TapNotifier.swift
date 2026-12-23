@@ -4,7 +4,7 @@ import UserNotifications
 
 /// Tells you a tap was saved — "$13.00 at Trader Joe's" — and opens that payment when you tap the notification.
 enum TapNotifier {
-    static func saved(_ payment: Payment) async {
+    static func saved(_ payment: Payment, monthSoFar: Double) async {
         let center = UNUserNotificationCenter.current()
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
         let content = UNMutableNotificationContent()
@@ -12,8 +12,8 @@ enum TapNotifier {
             content.title = "\(payment.merchant) — how much was it?"
             content.body = "Apple Pay didn't share the amount for this one. Tap to add it."
         } else {
-            content.title = "\(payment.formattedAmount) at \(payment.merchant)"
-            content.body = "Saved to Little Wallet\(payment.card.isEmpty ? "" : " · \(payment.card)"). Tap to add what you bought or split it."
+            content.title = "You spent \(payment.formattedAmount) at \(payment.merchant)"
+            content.body = "\(payment.card.isEmpty ? "" : "\(payment.card) · ")\(dollars(monthSoFar)) spent so far in \(payment.date.formatted(.dateTime.month(.wide))). Tap to see it or split it."
         }
         content.sound = nil
         content.threadIdentifier = "taps"
@@ -34,6 +34,7 @@ enum TapNotifier {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        TapSignal.listen()
         return true
     }
 

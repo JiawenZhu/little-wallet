@@ -5,16 +5,16 @@ struct LittleWalletApp: App {
     @StateObject private var store = WalletStore.shared
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var phase
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
 
     var body: some Scene {
         WindowGroup {
-            HomeView(store: store)
+            RootView(store: store)
                 .onOpenURL { url in _ = store.handleIncomingURL(url) }
-                // Hear about payments live only while the app is open.
                 .onChange(of: phase, initial: true) { _, now in
-                    if now == .active { store.reloadSaved(); store.logDueRecurring(); LiveUpdates.shared.start() } else if now == .background { LiveUpdates.shared.stop() }
+                    if now == .active { store.reloadSaved(); store.logDueRecurring() }
                 }
-                .preferredColorScheme(.light)
+                .preferredColorScheme(appearance.scheme)
                 .tint(Theme.accent)
         }
     }
@@ -48,6 +48,13 @@ extension WalletStore {
             ("AMC Theatres", 31.50, 8, 20, "Apple Card", .tap, []),
             ("Costco", 112.80, 9, 16, "Apple Card", .tap, []),
             ("Sushi Ran", 86.00, 10, 19, "Apple Card", .voice, []),
+            // The month before, so there's something to compare with.
+            ("Whole Foods Market", 71.20, 25, 18, "Debit", .tap, []), ("Uber", 23.10, 27, 22, "Apple Card", .tap, []),
+            ("Costco", 148.35, 29, 14, "Apple Card", .tap, []), ("Blue Bottle Coffee", 7.25, 31, 9, "Debit", .tap, []),
+            ("Netflix", 15.49, 32, 7, "Apple Card", .tap, []), ("Zara", 89.90, 34, 16, "Apple Card", .tap, []),
+            ("Shell", 46.70, 36, 17, "Apple Card", .tap, []), ("Comcast", 79.99, 37, 9, "Debit", .manual, []),
+            ("Sushi Ran", 62.00, 40, 19, "Apple Card", .tap, []), ("Trader Joe's", 54.15, 43, 11, "Apple Card", .tap, []),
+            ("AMC Theatres", 28.00, 46, 20, "Apple Card", .tap, []), ("CVS Pharmacy", 18.60, 49, 12, "Cash", .manual, []),
         ]
         for row in rows {
             let saved = store.add(merchant: row.0, amount: row.1, date: at(row.2, row.3), card: row.4, source: row.5, items: row.6)
@@ -57,48 +64,57 @@ extension WalletStore {
                 store.attachReceipt(photo, to: saved.id)
             }
         }
+        // Two bills still to come and one paused.
+        let calendar = Calendar.current
+        store.recurring = [
+            Recurring(merchant: "Electric bill", amount: 84.20, category: .bills, card: "Debit", every: .monthly,
+                      start: calendar.date(byAdding: .day, value: -27, to: now)!, logged: 1),
+            Recurring(merchant: "Spotify", amount: 11.99, category: .fun, card: "Apple Card", every: .monthly,
+                      start: calendar.date(byAdding: .day, value: -18, to: now)!, logged: 1),
+            Recurring(merchant: "Gym", amount: 39.00, category: .health, card: "Debit", every: .monthly,
+                      start: calendar.date(byAdding: .day, value: -10, to: now)!, logged: 1, paused: true),
+        ]
         // A split with one friend still to pay, so Penny has someone to remind (`-demo-splits`).
         if ProcessInfo.processInfo.arguments.contains("-demo-splits") {
             let me = SplitPerson(id: "me", name: "Evan", colorIndex: 0, isMe: true)
             let sam = SplitPerson(id: "demo-sam", name: "Sam Lee", colorIndex: 1)
             let jing = SplitPerson(id: "demo-jing", name: "Jing Allen", colorIndex: 2)
-            SplitService.shared.adopt(SentSplit(id: "demo-tj", title: "Trader Joe's run", method: "PayPal", createdAt: at(1, 18), total: "21.65",
+            SplitService.shared.adopt(SentSplit(id: "demo-tj", title: "Trader Joe's run", method: "Apple Card", createdAt: at(1, 18), total: "21.65",
                                                 itemIDs: [], people: [me, sam, jing], shares: [
-                                                    "demo-sam": SplitShare(name: "Sam Lee", total: "7.22", status: "opened", paidVia: nil, link: ""),
-                                                    "demo-jing": SplitShare(name: "Jing Allen", total: "7.21", status: "sent", paidVia: nil, link: ""),
+                                                    "demo-sam": SplitShare(name: "Sam Lee", total: "7.22", status: "requested"),
+                                                    "demo-jing": SplitShare(name: "Jing Allen", total: "7.21", status: "sent"),
                                                 ]))
         }
         if ProcessInfo.processInfo.arguments.contains("-demo-film") { filmData(at: at) }
         return store
     }
 
-    /// The commercial's cast (`-demo-film`): Sam, Alex and Maya, with invented splits and sandbox-style PayPal activity.
+    /// The commercial's cast (`-demo-film`): Sam, Alex and Maya, with invented splits.
     private static func filmData(at: (Int, Int) -> Date) {
         let me = SplitPerson(id: "me", name: "You", colorIndex: 0, isMe: true)
         let service = SplitService.shared
-        let sam = service.rememberFriend(named: "Sam Lee", venmo: "sam@example.com") ?? me
-        let alex = service.rememberFriend(named: "Alex Kim", venmo: "alex@example.com") ?? me
-        let maya = service.rememberFriend(named: "Maya Chen", venmo: "maya@example.com") ?? me
-        service.adopt(SentSplit(id: "demo-tj", title: "Trader Joe's run", method: "PayPal", createdAt: at(0, 9), total: "84.00", itemIDs: [],
+        let sam = service.rememberFriend(named: "Sam Lee", contact: "sam@example.com") ?? me
+        let alex = service.rememberFriend(named: "Alex Kim", contact: "alex@example.com") ?? me
+        let maya = service.rememberFriend(named: "Maya Chen", contact: "maya@example.com") ?? me
+        service.adopt(SentSplit(id: "demo-tj", title: "Trader Joe's run", method: "Apple Card", createdAt: at(0, 9), total: "84.00", itemIDs: [],
                                 people: [me, sam, alex], shares: [
-                                    sam.id: SplitShare(name: sam.name, total: "28.00", status: "opened", paidVia: nil, link: ""),
-                                    alex.id: SplitShare(name: alex.name, total: "28.00", status: "sent", paidVia: nil, link: ""),
+                                    sam.id: SplitShare(name: sam.name, total: "28.00", status: "requested"),
+                                    alex.id: SplitShare(name: alex.name, total: "28.00", status: "sent"),
                                 ]))
-        service.adopt(SentSplit(id: "demo-dinner", title: "Golden Dragon dinner", method: "PayPal", createdAt: at(2, 19), total: "61.92", itemIDs: [],
+        service.adopt(SentSplit(id: "demo-dinner", title: "Golden Dragon dinner", method: "Apple Card", createdAt: at(2, 19), total: "61.92", itemIDs: [],
                                 people: [me, alex, maya], shares: [
-                                    alex.id: SplitShare(name: alex.name, total: "20.64", status: "sent", paidVia: nil, link: ""),
-                                    maya.id: SplitShare(name: maya.name, total: "20.64", status: "paid", paidVia: "Venmo", link: ""),
+                                    alex.id: SplitShare(name: alex.name, total: "20.64", status: "sent"),
+                                    maya.id: SplitShare(name: maya.name, total: "20.64", status: "paid", paidVia: "Apple Cash"),
                                 ]))
-        let iso = { (date: Date) in date.formatted(.iso8601) }
-        PayPalLink.shared.preview([
-            PayPalActivity(id: "FILM1", date: iso(at(1, 20)), kind: .received, amount: "28.00", fee: "1.11", via: "Venmo", name: "Sam Lee",
-                           note: "Your share of Sunday brunch", items: [], split: nil),
-            PayPalActivity(id: "FILM2", date: iso(at(2, 21)), kind: .received, amount: "20.64", fee: "0.90", via: "Venmo", name: "Maya Chen",
-                           note: "Your share of Golden Dragon dinner", items: [], split: .init(id: "demo-dinner", person: maya.id)),
-            PayPalActivity(id: "FILM3", date: iso(at(4, 12)), kind: .received, amount: "42.00", fee: "1.51", via: "PayPal", name: "Alex Kim",
-                           note: "Concert tickets", items: [], split: nil),
-            PayPalActivity(id: "FILM4", date: iso(at(6, 9)), kind: .transfer, amount: "60.00", fee: "0.00", via: "PayPal", items: []),
-        ], balance: "212.48")
+    }
+}
+
+extension UserDefaults {
+    /// Made-up data for screenshots, emptied each time it's opened.
+    static func demo(_ name: String) -> UserDefaults {
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
     }
 }
 #endif

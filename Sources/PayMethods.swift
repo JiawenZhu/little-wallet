@@ -33,8 +33,6 @@ enum PayMethods {
             .init(name: "Samsung Pay", symbol: "s.circle.fill", hex: "#2F4FA8"),
         ]),
         ("Apps", [
-            .init(name: "PayPal", symbol: "p.circle.fill", hex: "#1F5BC4"),
-            .init(name: "Venmo", symbol: "v.circle.fill", hex: "#3D95CE"),
             .init(name: "Cash App", symbol: "dollarsign.square.fill", hex: "#2E9E4F"),
             .init(name: "Zelle", symbol: "z.circle.fill", hex: "#6A3FB5"),
             .init(name: "Wise", symbol: "arrow.left.arrow.right.circle.fill", hex: "#4F9E3A"),
@@ -52,7 +50,6 @@ enum PayMethods {
             .init(name: "Klarna", symbol: "k.circle.fill", hex: "#E06C9F"),
             .init(name: "Afterpay", symbol: "clock.arrow.circlepath", hex: "#3E9C94"),
             .init(name: "Affirm", symbol: "calendar.badge.clock", hex: "#5A6FD6"),
-            .init(name: "PayPal Pay Later", symbol: "calendar.circle.fill", hex: "#1F5BC4"),
         ]),
         ("Other", [
             .init(name: "Cash", symbol: "banknote.fill", hex: "#5E8B4A"),
@@ -158,7 +155,7 @@ struct PayMethodPicker: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.background.ignoresSafeArea())
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Visa, Venmo, Klarna…")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Visa, Apple Cash, Klarna…")
             .navigationTitle("Paid with")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -186,7 +183,7 @@ struct PayMethodPicker: View {
                         } label: {
                             Text(kind).font(.caption.weight(.semibold))
                                 .padding(.horizontal, 11).frame(height: 30)
-                                .background(cardKind == kind ? Theme.accent : Theme.background, in: Capsule())
+                                .background(cardKind == kind ? Theme.fill : Theme.background, in: Capsule())
                                 .foregroundStyle(cardKind == kind ? .white : Theme.ink)
                         }
                         .buttonStyle(.plain)
@@ -197,7 +194,7 @@ struct PayMethodPicker: View {
             Button(action: addCard) {
                 Text("Add card").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 44)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
             .disabled(cardName.trimmingCharacters(in: .whitespaces).isEmpty)

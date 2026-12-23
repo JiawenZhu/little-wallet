@@ -98,7 +98,7 @@ struct ReportSheet: View {
                         } label: {
                             Text(option.title).font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 14).frame(height: 38)
-                                .background(range == option ? Theme.accent : Theme.card, in: Capsule())
+                                .background(range == option ? Theme.fill : Theme.card, in: Capsule())
                                 .overlay(Capsule().strokeBorder(range == option ? .clear : Theme.line))
                                 .foregroundStyle(range == option ? .white : Theme.ink)
                         }
@@ -127,14 +127,14 @@ struct ReportSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Expense report").font(.system(.title3, design: .rounded).weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("Expense report").font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink)
                     Text(report.rangeText).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Spacer()
                 receiptFan(report.withReceipts)
             }
             Text(dollars(report.total))
-                .font(.system(size: 44, weight: .heavy, design: .rounded)).monospacedDigit()
+                .font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Theme.ink).contentTransition(.numericText())
                 .minimumScaleFactor(0.6).lineLimit(1)
             HStack(spacing: 8) {
@@ -173,6 +173,7 @@ struct ReportSheet: View {
         }
         .padding(18).padding(.bottom, 8)
         .background(Color.white, in: TornEdge())
+        .environment(\.colorScheme, .light)
         .shadow(color: .black.opacity(0.07), radius: 14, y: 6)
         .animation(reduceMotion ? nil : .snappy, value: report.total)
         .animation(reduceMotion ? nil : .snappy, value: report.groups.map(\.category))
@@ -315,7 +316,7 @@ struct ReportSheet: View {
                             } label: {
                                 Circle().fill(option.accent).frame(width: 30, height: 30)
                                     .overlay {
-                                        if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(.white) }
+                                        if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white) }
                                     }
                                     .padding(2)
                                     .overlay(Circle().strokeBorder(on ? option.accent : .clear, lineWidth: 2).padding(-1))
@@ -375,7 +376,7 @@ struct ReportSheet: View {
                 }
                 .font(.headline).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).frame(height: 56)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .accessibilityIdentifier("report-export")
         }
@@ -472,15 +473,15 @@ private struct MiniPDF: View {
                 if style.logo {
                     Image("WalletMark").resizable().scaledToFit().frame(width: 9, height: 9)
                         .clipShape(RoundedRectangle(cornerRadius: 2))
-                    Text("Little Wallet").font(.system(size: 5, weight: .heavy, design: .rounded))
+                    Text("Little Wallet").font(.system(size: 5, weight: .bold, design: .rounded))
                 } else {
-                    Text(style.shownName ?? style.shownTitle).font(.system(size: 5, weight: .heavy, design: .rounded)).lineLimit(1)
+                    Text(style.shownName ?? style.shownTitle).font(.system(size: 5, weight: .bold, design: .rounded)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .foregroundStyle(style.color.accent)
             Rectangle().fill(style.color.accent).frame(height: 1)
-            Text(style.shownTitle).font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
+            Text(style.shownTitle).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.5)
             if style.logo, let name = style.shownName {
                 Text(name).font(.system(size: 5, weight: .bold)).foregroundStyle(style.color.accent).lineLimit(1)
@@ -499,6 +500,7 @@ private struct MiniPDF: View {
         .padding(8)
         .frame(width: 96, height: 124)
         .background(.white, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .environment(\.colorScheme, .light)
         .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
         .animation(.snappy, value: style)
         .accessibilityHidden(true)

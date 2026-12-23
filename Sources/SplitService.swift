@@ -8,8 +8,8 @@ struct SplitPerson: Identifiable, Codable, Hashable {
     var name: String
     var colorIndex: Int
     var isMe = false
-    /// Venmo username, phone number or email, when known. Lets "Request in Venmo" fill in who to ask.
-    var venmo: String? = nil
+    /// Phone number or email, when known, so a request in Messages goes straight to them.
+    var contact: String? = nil
 
     var color: Color { SplitPerson.palette[colorIndex % SplitPerson.palette.count] }
     var hex: String { SplitPerson.hexes[colorIndex % SplitPerson.hexes.count] }
@@ -39,17 +39,54 @@ struct SplitPerson: Identifiable, Codable, Hashable {
     }
 }
 
-/// One friend's part of a split, as the server reports it.
+extension SplitPerson {
+    private enum OlderKeys: String, CodingKey { case venmo }
+
+    /// Friends saved by earlier versions kept a phone, an email or a payment username under another name. The
+    /// phone and email still reach them; a username doesn't, so it's left behind.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        colorIndex = try values.decode(Int.self, forKey: .colorIndex)
+        isMe = try values.decodeIfPresent(Bool.self, forKey: .isMe) ?? false
+        let older = try? decoder.container(keyedBy: OlderKeys.self).decodeIfPresent(String.self, forKey: .venmo)
+        contact = (try values.decodeIfPresent(String.self, forKey: .contact) ?? older).flatMap(Contact.clean)
+    }
+}
+
+/// A way to reach someone in Messages: a US phone number or an email.
+enum Contact {
+    /// "(312) 555-0199" → "3125550199", " Sam@Example.com " → "sam@example.com"; nil when it's neither.
+    static func clean(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil { return text.lowercased() }
+        guard text.allSatisfy({ $0.isNumber || " +-().\u{00A0}".contains($0) }) else { return nil }
+        let digits = text.filter(\.isNumber)
+        if digits.count == 10 { return digits }
+        if digits.count == 11, digits.hasPrefix("1") { return String(digits.dropFirst()) }
+        // Numbers from other countries keep their plus sign.
+        return text.hasPrefix("+") && (8...15).contains(digits.count) ? "+" + digits : nil
+    }
+
+    /// How a saved phone or email reads in the app.
+    static func label(_ contact: String) -> String {
+        guard contact.count == 10, contact.allSatisfy(\.isNumber) else { return contact }
+        let d = Array(contact)
+        return "(\(String(d[0..<3]))) \(String(d[3..<6]))-\(String(d[6..<10]))"
+    }
+}
+
+/// One friend's part of a split.
 struct SplitShare: Codable, Equatable {
     var name: String
     var total: String
-    /// "sent", "opened" or "paid".
+    /// "sent" (saved, not asked yet), "requested" or "paid". Splits from earlier versions may also say "opened".
     var status: String
     var paidVia: String?
-    var link: String
 }
 
-/// A bill that was split and sent: kept on the phone so its status can be followed later.
+/// A bill that was split: kept on the phone so you can see who has paid.
 struct SentSplit: Identifiable, Codable, Equatable {
     var id: String
     var title: String
@@ -59,7 +96,7 @@ struct SentSplit: Identifiable, Codable, Equatable {
     var itemIDs: [UUID]
     var people: [SplitPerson]
     var shares: [String: SplitShare]
-    /// The food's emoji, for the Venmo note.
+    /// What was bought, as emoji, for the message.
     var emojis: String? = nil
 
     var paidCount: Int { shares.values.filter { $0.status == "paid" }.count }
@@ -71,11 +108,16 @@ enum SplitMark: Equatable {
     case waiting, settled
 }
 
-/// Talks to the split server shared with Little Fridge, which makes each friend's PayPal / Venmo settle-up link.
-/// Money goes straight to the person who paid; the server never holds it.
+/// Bills split with friends, who they were split with, and who has paid. All of it stays on this phone.
 @MainActor
 final class SplitService: ObservableObject {
-    static let shared = SplitService()
+    static let shared: SplitService = {
+        #if DEBUG
+        // Made-up splits for screenshots never mix with real ones.
+        if ProcessInfo.processInfo.arguments.contains("-demo-wallet") { return SplitService(defaults: .demo("little-wallet-demo-splits")) }
+        #endif
+        return SplitService()
+    }()
 
     @Published private(set) var splits: [SentSplit] = []
     @Published private(set) var friends: [SplitPerson] = []
@@ -107,25 +149,6 @@ final class SplitService: ObservableObject {
         return (1...).first { !used.contains($0) }!
     }
 
-    /// The server in use. Override with `defaults write … split-server-url` or `-split-server-url <url>` for testing.
-    var serverURL: URL {
-        if let custom = defaults.string(forKey: "split-server-url"), let url = URL(string: custom) { return url }
-        // The simulator talks to the server running on this Mac; a real phone uses the hosted one, so links
-        // friends get work anywhere.
-        #if DEBUG && targetEnvironment(simulator)
-        return URL(string: "http://localhost:8787")!
-        #else
-        return URL(string: "https://little-wallet.onrender.com")!
-        #endif
-    }
-
-    /// Signs a request to the split server with this app's key, so only Little Wallet can use the PayPal account.
-    nonisolated static func authorize(_ request: inout URLRequest) {
-        if let key = Bundle.main.object(forInfoDictionaryKey: "SplitAppKey") as? String, !key.isEmpty, !key.hasPrefix("$(") {
-            request.setValue(key, forHTTPHeaderField: "x-app-key")
-        }
-    }
-
     /// Splits that include any of these items, newest first.
     func splits(for itemIDs: [UUID]) -> [SentSplit] {
         let wanted = Set(itemIDs)
@@ -139,74 +162,45 @@ final class SplitService: ObservableObject {
         return found.allSatisfy(\.isSettled) ? .settled : .waiting
     }
 
-    func rememberFriend(named raw: String, venmo: String? = nil) -> SplitPerson? {
+    @discardableResult
+    func rememberFriend(named raw: String, contact: String? = nil) -> SplitPerson? {
         let name = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         guard !name.isEmpty else { return nil }
-        let recipient = venmo.flatMap(Venmo.recipient)
+        let contact = contact.flatMap(Contact.clean)
         if let index = friends.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-            if let recipient, friends[index].venmo == nil {
-                friends[index].venmo = recipient
+            if let contact, friends[index].contact == nil {
+                friends[index].contact = contact
                 saveFriends()
             }
             return friends[index]
         }
-        let person = SplitPerson(id: "f" + UUID().uuidString.prefix(8).lowercased(), name: name, colorIndex: nextColor, venmo: recipient)
+        let person = SplitPerson(id: "f" + UUID().uuidString.prefix(8).lowercased(), name: name, colorIndex: nextColor, contact: contact)
         friends.append(person)
         saveFriends()
         return person
     }
 
-    /// Saves a friend's Venmo username, phone or email. Returns false when Venmo wouldn't understand it.
+    /// Saves a friend's phone or email. Returns false when it's neither.
     @discardableResult
-    func setVenmo(_ raw: String, for id: String) -> Bool {
+    func setContact(_ raw: String, for id: String) -> Bool {
         guard let index = friends.firstIndex(where: { $0.id == id }) else { return false }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { friends[index].venmo = nil; saveFriends(); return true }
-        guard let recipient = Venmo.recipient(trimmed) else { return false }
-        friends[index].venmo = recipient
+        if trimmed.isEmpty { friends[index].contact = nil; saveFriends(); return true }
+        guard let contact = Contact.clean(trimmed) else { return false }
+        friends[index].contact = contact
         saveFriends()
         return true
     }
+
+    /// Their phone or email as saved now; it may have been added after the split.
+    func contact(for person: SplitPerson) -> String? { friends.first { $0.id == person.id }?.contact ?? person.contact }
 
     func forget(_ person: SplitPerson) {
         friends.removeAll { $0.id == person.id }
         saveFriends()
     }
 
-    struct Line {
-        let item: LineItem
-        let price: Double
-        let people: [String]
-        /// Shown on the friend's page beside the line.
-        let emoji: String
-    }
-
-    /// Sends the split to the server and keeps it. Throws a message fit to show the person.
-    func send(title: String, method: String, paidAt: Date, me: SplitPerson, people: [SplitPerson], lines: [Line]) async throws -> SentSplit {
-        let id = "s" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16).lowercased()
-        let body: [String: Any] = [
-            "id": id,
-            "app": "wallet",
-            "title": title,
-            "paidWith": method,
-            "paidAt": ISO8601DateFormatter().string(from: paidAt),
-            "organizer": ["id": me.id, "venmo": me.venmo ?? ""],
-            "people": Dictionary(uniqueKeysWithValues: people.map { ($0.id, ["name": $0.name, "color": $0.hex]) }),
-            "lines": lines.map { line in
-                ["id": line.item.id.uuidString, "name": line.item.name, "price": String(format: "%.2f", line.price),
-                 "people": line.people, "emoji": line.emoji]
-            },
-        ]
-        let view: ServerSplit = try await request("POST", "/api/splits", body: body)
-        let sent = SentSplit(id: id, title: title, method: method, createdAt: .now, total: view.total,
-                             itemIDs: lines.map(\.item.id), people: people, shares: view.shares,
-                             emojis: String(lines.map(\.emoji).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(4).joined()))
-        splits.append(sent)
-        saveSplits()
-        return sent
-    }
-
-    /// The friend's page shows an emoji for each line: the thing's own when it's a common one, else the category's.
+    /// An emoji for a line: the thing's own when it's a common one, else the category's.
     static func emoji(for name: String, category: SpendCategory) -> String {
         let name = name.lowercased()
         let known: [(String, String)] = [
@@ -222,66 +216,48 @@ final class SplitService: ObservableObject {
         return known.first { name.contains($0.0) }?.1 ?? category.emoji
     }
 
-    /// Asks the server who has opened or paid.
-    @discardableResult
-    func refresh(_ id: String) async -> SentSplit? {
-        // Venmo splits live only on this phone; there's nothing to ask the server.
-        if id.hasPrefix(Self.venmoPrefix) { return splits.first { $0.id == id } }
-        guard let index = splits.firstIndex(where: { $0.id == id }),
-              let view: ServerSplit = try? await request("GET", "/api/splits/\(id)") else { return splits.first { $0.id == id } }
-        let merged = Self.merge(local: splits[index].shares, server: view.shares)
-        if splits[index].shares != merged {
-            splits[index].shares = merged
-            saveSplits()
-        }
-        return splits[index]
-    }
-
-    /// The server's view, except that a share marked paid on this phone (Apple Cash, a free Venmo request)
-    /// stays paid: the server never hears about those payments.
-    static func merge(local: [String: SplitShare], server: [String: SplitShare]) -> [String: SplitShare] {
-        var result = server
-        for (person, share) in local where share.isPaid && result[person]?.isPaid != true {
-            result[person] = share
-        }
-        return result
-    }
-
-    /// Marks a share paid by hand (for example after a free Venmo request outside the app).
-    func markPaidByHand(split id: String, person: String, via: String = "marked by you") {
+    /// Marks a share paid once the money reaches you, by cash, bank or Apple Cash.
+    func markPaid(split id: String, person: String, via: String = "marked by you") {
         guard let index = splits.firstIndex(where: { $0.id == id }) else { return }
         splits[index].shares[person]?.status = "paid"
         splits[index].shares[person]?.paidVia = via
         saveSplits()
     }
 
-    static let venmoPrefix = "v-"
+    /// Takes back a "paid" tapped by mistake.
+    func markUnpaid(split id: String, person: String) {
+        guard let index = splits.firstIndex(where: { $0.id == id }), splits[index].shares[person]?.isPaid == true else { return }
+        splits[index].shares[person]?.status = "requested"
+        splits[index].shares[person]?.paidVia = nil
+        saveSplits()
+    }
 
-    /// A split asked for in Venmo instead of with links. Venmo doesn't tell other apps about payments, so it lives
-    /// only on this phone and you mark each friend paid when their Venmo payment arrives.
+    /// Saves a split: each friend's exact share in cents, ready to ask for.
+    /// Splitting again passes the old split's id, so nobody owes for the same bill twice.
     @discardableResult
-    func recordVenmo(title: String, method: String, people: [SplitPerson], itemIDs: [UUID], emojis: String,
-                     totals: [String: Int]) -> SentSplit {
-        let id = Self.venmoPrefix + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(14).lowercased()
+    func record(title: String, method: String, people: [SplitPerson], itemIDs: [UUID], emojis: String,
+                     totals: [String: Int], replacing old: String? = nil) -> SentSplit {
+        let id = "s" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16).lowercased()
         var shares: [String: SplitShare] = [:]
         for person in people where !person.isMe {
             let cents = totals[person.id] ?? 0
             guard cents > 0 else { continue }
             shares[person.id] = SplitShare(name: person.name, total: String(format: "%d.%02d", cents / 100, cents % 100),
-                                           status: "sent", paidVia: nil, link: "")
+                                           status: "sent")
         }
         let total = totals.values.reduce(0, +)
         let split = SentSplit(id: id, title: title, method: method, createdAt: .now,
                               total: String(format: "%d.%02d", total / 100, total % 100), itemIDs: itemIDs,
                               people: people, shares: shares, emojis: emojis)
+        if let old { splits.removeAll { $0.id == old } }
         splits.append(split)
         saveSplits()
         return split
     }
 
-    /// You opened Venmo with this friend's request.
+    /// You asked this friend for their share.
     func markRequested(split id: String, person: String) {
-        guard let index = splits.firstIndex(where: { $0.id == id }), splits[index].shares[person]?.status == "sent" else { return }
+        guard let index = splits.firstIndex(where: { $0.id == id }), splits[index].shares[person]?.isPaid == false else { return }
         splits[index].shares[person]?.status = "requested"
         saveSplits()
     }
@@ -298,39 +274,6 @@ final class SplitService: ObservableObject {
         saveSplits()
     }
 
-    // MARK: - Network
-
-    private struct ServerSplit: Decodable {
-        let id: String
-        let total: String
-        let shares: [String: SplitShare]
-    }
-
-    private struct ServerError: Decodable { let error: String }
-
-    private func request<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> T {
-        var request = URLRequest(url: serverURL.appending(path: path))
-        request.httpMethod = method
-        request.timeoutInterval = 25
-        Self.authorize(&request)
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let data: Data, response: URLResponse
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw SplitError(message: "Couldn't reach the payment server. Check your connection and try again.")
-        }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            let message = (try? JSONDecoder().decode(ServerError.self, from: data))?.error
-            throw SplitError(message: message ?? "Something went wrong (\(status)). Please try again.")
-        }
-        return try JSONDecoder().decode(T.self, from: data)
-    }
-
     private func saveSplits() {
         if let data = try? JSONEncoder().encode(splits) { defaults.set(data, forKey: splitsKey) }
     }
@@ -338,11 +281,6 @@ final class SplitService: ObservableObject {
     private func saveFriends() {
         if let data = try? JSONEncoder().encode(friends) { defaults.set(data, forKey: friendsKey) }
     }
-}
-
-struct SplitError: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
 }
 
 extension SplitService {
@@ -357,16 +295,16 @@ extension SplitService {
                 .reduce(0) { $0 + Int(((Double($1.total) ?? 0) * 100).rounded()) }
             back[tx, default: 0] += paid
         }
-        guard !back.isEmpty else { return payments }
         return payments.map { tx in
             var tx = tx
-            if let cents = back[tx.id], cents > 0 { tx.paidBack = min(tx.amount, Double(cents) / 100) }
+            let cents = back[tx.id] ?? 0
+            tx.paidBack = cents > 0 ? min(tx.amount, Double(cents) / 100) : nil
             return tx
         }
     }
 }
 
-/// Splits `total` cents by `weights` so the parts always add up exactly (largest remainders), like the server.
+/// Splits `total` cents by `weights` so the parts always add up exactly (largest remainders).
 enum SplitMath {
     static func spread(_ total: Int, weights: [Int]) -> [Int] {
         let sum = weights.reduce(0, +)

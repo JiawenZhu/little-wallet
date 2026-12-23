@@ -1,474 +1,366 @@
 import SwiftUI
 
-/// The month at a glance: what you spent, on what, with which card, and every payment by day.
+/// The month at a glance: what you spent and how fast, on what, what's coming up, and the latest payments.
 struct HomeView: View {
     @ObservedObject var store: WalletStore
+    @EnvironmentObject private var router: AppRouter
     @ObservedObject private var splits = SplitService.shared
-    @ObservedObject private var paypal = PayPalLink.shared
     @ObservedObject private var categories = CategoryLibrary.shared
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!.start
-    @State private var filter: SpendCategory?
-    @State private var adding = false
-    @State private var speaking = false
-    @State private var scanning = false
-    @State private var settling = false
-    @State private var settingUp = false
-    @State private var asking = false
-    @State private var reporting = false
-    @State private var paypalOpen = false
-    @State private var editingCategories = false
     @State private var pickingMonth = false
+    @State private var allCategories = false
     @State private var openCategory: SpendCategory?
     @State private var opened: Payment?
     @State private var editing: Payment?
-    @State private var splitting: Payment?
     @State private var grown = false
+    @State private var tapAlertsOff = false
+    /// The day Home last drew, to notice a new day or month after the app has been asleep.
+    @State private var today = Calendar.current.startOfDay(for: .now)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var calendar: Calendar { .current }
-    private var monthPayments: [Payment] {
-        payments.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }
-    }
-    private var shown: [Payment] { monthPayments.filter { filter == nil || $0.category == filter } }
-    /// Every payment with what friends paid back taken off, so totals show what you really spent.
-    private var payments: [Payment] { splits.netted(store.transactions) }
-    private var total: Double { monthPayments.reduce(0) { $0 + $1.spent } }
-    private var byCategory: [SpendCategory: Double] {
-        monthPayments.reduce(into: [:]) { $0[$1.category, default: 0] += $1.spent }
-    }
-    private var owed: (name: String, cents: Int, people: Int)? {
-        let open = SettleBalance.from(splits.splits).filter { $0.owed > 0 }
-        guard let top = open.first else { return nil }
-        return (top.person.name, open.reduce(0) { $0 + $1.owed }, open.count)
-    }
 
     var body: some View {
+        // Friends' paybacks come off first, so every total is what you really spent.
+        let payments = splits.netted(store.transactions)
+        let shown = payments.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                totalBlock
-                categoryChart
-                askCard
-                if !cards.isEmpty { cardStrip }
-                if store.lastTapAt == nil { setupBanner }
-                if let owed { settleBanner(owed) }
-                PayPalCard(link: paypal) { paypalOpen = true }
-                if shown.isEmpty { emptyState } else { paymentList }
+            VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    MonthHero(pace: MonthPace(payments: payments, month: month), month: month,
+                              pickMonth: { pickingMonth = true }, shift: shiftMonth)
+                    notices(payments)
+                }
+                if !shown.isEmpty { breakdown(shown) }
+                if isThisMonth, !upcoming.isEmpty { upcomingSection }
+                recentSection(shown)
+                askCard(payments)
             }
-            .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 110)
+            .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
+            .readableWidth()
         }
         .scrollIndicators(.hidden)
         .background(Theme.background.ignoresSafeArea())
-        .overlay(alignment: .bottom) { bottomBar }
-        .sheet(isPresented: $adding) { AddPaymentSheet(store: store) }
-        .sheet(isPresented: $scanning) { ReceiptScanSheet(store: store) }
-        .fullScreenCover(isPresented: $speaking) { VoiceAddSheet(store: store) }
-        .sheet(isPresented: $settling) {
-            SettleUpPane(flipNext: { settling = false }).presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $settingUp) { TapSetupSheet(store: store) }
-        .fullScreenCover(isPresented: $asking) { AskView(store: store) }
-        .sheet(isPresented: $reporting) { ReportSheet(store: store, month: month) }
-        .sheet(isPresented: $paypalOpen) { PayPalSheet(store: store) }
-        .sheet(isPresented: $editingCategories) { CategoriesSheet(store: store) }
         .sheet(isPresented: $pickingMonth) {
-            MonthPicker(payments: payments, month: Binding(get: { month }, set: { new in
-                withAnimation(.snappy) { month = new; filter = nil }
-                grown = false
-                withAnimation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.75).delay(0.15)) { grown = true }
-            }))
-            .presentationDetents([.medium, .large])
+            MonthPicker(payments: payments, month: Binding(get: { month }, set: { show($0) }))
+                .presentationDetents([.medium, .large])
         }
-        .sheet(item: $openCategory) { category in
-            CategoryMonthSheet(store: store, category: category, month: month)
-                .presentationDetents([.large])
+        .sheet(item: $openCategory) { CategoryMonthSheet(store: store, category: $0, month: month) }
+        .sheet(item: $opened) { PaymentDetailSheet(store: store, transactionID: $0.id) }
+        .sheet(item: $editing) { AddPaymentSheet(store: store, editing: $0) }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            newDay()
+            tapAlertsOff = !(await TapNotifier.isAllowed)
         }
-        .task {
-            // New PayPal and Venmo payments arrive quietly each time the app opens.
-            if paypal.connected { await paypal.sync(store: store) }
-        }
-        .sheet(item: $opened) { tx in PaymentDetailSheet(store: store, transactionID: tx.id) }
-        .sheet(item: $editing) { tx in AddPaymentSheet(store: store, editing: tx) }
-        .sheet(item: $splitting) { tx in SplitSheet(store: store, transactionID: tx.id) }
-        .onChange(of: store.openRequest) { _, id in
-            // A tapped "saved" notification opens its payment.
-            guard let id, let tx = store.transaction(id) else { return }
-            store.openRequest = nil
-            opened = tx
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in newDay() }
         .onAppear {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.75).delay(0.1)) { grown = true }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.85).delay(0.1)) { grown = true }
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-open-voice") { speaking = true }
-            if ProcessInfo.processInfo.arguments.contains("-open-add") { adding = true }
-            if ProcessInfo.processInfo.arguments.contains("-open-scan") { scanning = true }
-            if ProcessInfo.processInfo.arguments.contains("-open-setup") { settingUp = true }
-            if ProcessInfo.processInfo.arguments.contains("-open-ask") { asking = true }
-            if ProcessInfo.processInfo.arguments.contains("-open-report") { reporting = true }
-            if ProcessInfo.processInfo.arguments.contains("-open-paypal") { paypalOpen = true }
-            if ProcessInfo.processInfo.arguments.contains("-open-categories") { editingCategories = true }
             if ProcessInfo.processInfo.arguments.contains("-open-month") { pickingMonth = true }
             if ProcessInfo.processInfo.arguments.contains("-open-groceries") { openCategory = .groceries }
             #endif
         }
     }
 
-    // MARK: - Header and total
+    private var isThisMonth: Bool { calendar.isDate(month, equalTo: .now, toGranularity: .month) }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image("WalletMark").resizable().scaledToFit().frame(width: 46, height: 46)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .accessibilityHidden(true)
-            Text("Little Wallet").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.65)
-            Spacer()
-            Button { settingUp = true } label: {
-                Image(systemName: "gearshape").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.ink)
-                    .frame(width: 46, height: 46).background(Theme.card, in: Circle())
-            }
-            .accessibilityLabel("Apple Pay tracking setup")
-            Button { reporting = true } label: {
-                Image(systemName: "doc.text.below.ecg").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.ink)
-                    .frame(width: 46, height: 46).background(Theme.card, in: Circle())
-            }
-            .accessibilityLabel("Reports")
-            .accessibilityIdentifier("open-reports")
-            Button { adding = true } label: {
-                Image(systemName: "plus").font(.system(size: 22, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 52, height: 52).background(Theme.accent, in: Circle())
-                    .shadow(color: Theme.accent.opacity(0.3), radius: 8, y: 4)
-            }
-            .accessibilityLabel("Add a payment").accessibilityIdentifier("add-payment")
-        }
-        .buttonStyle(.plain)
+    /// Moves on to the new month, unless you were looking at an older one.
+    private func newDay() {
+        let now = calendar.startOfDay(for: .now)
+        guard now != today else { return }
+        if calendar.isDate(month, equalTo: today, toGranularity: .month) { month = calendar.dateInterval(of: .month, for: now)!.start }
+        today = now
     }
 
-    private var totalBlock: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(dollars(total))
-                .font(.system(size: 50, weight: .heavy, design: .rounded)).monospacedDigit()
-                .foregroundStyle(Theme.ink).contentTransition(.numericText())
-                .minimumScaleFactor(0.6).lineLimit(1)
-            HStack(spacing: 6) {
-                Button { shiftMonth(-1) } label: { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Previous month")
-                Button { pickingMonth = true } label: {
-                    HStack(spacing: 4) {
-                        Text(monthTitle)
-                        Image(systemName: "chevron.down").font(.caption.weight(.heavy))
-                    }
-                    .font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(Theme.secondary)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityLabel("\(monthTitle). Pick a month")
-                .accessibilityIdentifier("pick-month")
-                if !calendar.isDate(month, equalTo: .now, toGranularity: .month) {
-                    Button { shiftMonth(1) } label: { Image(systemName: "chevron.right") }
-                        .accessibilityLabel("Next month")
-                }
-                Spacer()
-                Button { editingCategories = true } label: {
-                    Label("Categories", systemImage: "square.grid.2x2")
-                        .font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 11).frame(height: 30)
-                        .background(Theme.card, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.line))
-                }
-                .accessibilityIdentifier("edit-categories")
-            }
-            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary).buttonStyle(.plain)
-        }
-        .animation(.snappy, value: total)
-    }
-
-    /// "November spending", with the year when it isn't this year.
-    private var monthTitle: String {
-        let sameYear = calendar.isDate(month, equalTo: .now, toGranularity: .year)
-        return (sameYear ? month.formatted(.dateTime.month(.wide)) : month.formatted(.dateTime.month(.wide).year())) + " spending"
+    private func show(_ new: Date) {
+        withAnimation(reduceMotion ? nil : .snappy) { month = new; allCategories = false }
     }
 
     private func shiftMonth(_ by: Int) {
-        guard let next = calendar.date(byAdding: .month, value: by, to: month) else { return }
-        withAnimation(.snappy) { month = next; filter = nil }
-        grown = false
-        withAnimation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.75).delay(0.05)) { grown = true }
+        guard let next = calendar.date(byAdding: .month, value: by, to: month), next <= .now else { return }
+        show(next)
     }
 
-    // MARK: - Categories
+    // MARK: - Header
 
-    private var categoryChart: some View {
-        let all = categories.visible.map(\.category)
-        let top = max(byCategory.values.max() ?? 0, 1)
-        // Up to eight share the width; more scroll sideways.
-        let fits = all.count <= 8
-        // Narrow enough when scrolling that part of the next column peeks in.
-        let columns = HStack(alignment: .top, spacing: fits ? 8 : 6) {
-            ForEach(Array(all.enumerated()), id: \.element) { index, category in
-                chartColumn(category, index: index, top: top)
-                    .frame(width: fits ? nil : 44)
-                    .frame(maxWidth: fits ? .infinity : nil)
-            }
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image("WalletMark").resizable().scaledToFit().frame(width: 36, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous)).accessibilityHidden(true)
+            Text("Little Wallet").font(.system(.title2, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+            Spacer()
+            iconButton("square.and.arrow.up", "Reports") { router.sheet = .report(month) }
+                .accessibilityIdentifier("open-reports")
+            iconButton("gearshape", "Settings") { router.sheet = .settings }
+                .accessibilityIdentifier("open-settings")
         }
-        return VStack(alignment: .leading, spacing: 0) {
-            if fits {
-                columns
-            } else {
-                ScrollView(.horizontal) { columns.padding(.horizontal, 2) }.scrollIndicators(.hidden)
-            }
-        }
-        .overlay(alignment: .top) {
-            // The baseline under the bars, across every column.
-            Rectangle().fill(Theme.line).frame(height: 1).offset(y: 165).allowsHitTesting(false)
-        }
-        .padding(16)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 10, y: 4)
     }
 
-    private func chartColumn(_ category: SpendCategory, index: Int, top: Double) -> some View {
-        let value = byCategory[category] ?? 0
-        let on = openCategory == nil || openCategory == category
-        return VStack(spacing: 0) {
-            VStack(spacing: 6) {
-                Spacer(minLength: 0)
-                if value > 0 {
-                    Text(shortDollars(value)).font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                        .opacity(grown ? 1 : 0)
+    private func iconButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink)
+                .frame(width: 44, height: 44).background(Theme.card, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.line.opacity(0.7), lineWidth: 0.75))
+        }
+        .buttonStyle(PressableStyle()).accessibilityLabel(label)
+    }
+
+    // MARK: - Notices
+
+    /// Only what needs you: taps that came without an amount, money friends owe, and the Apple Pay setup.
+    @ViewBuilder
+    private func notices(_ payments: [Payment]) -> some View {
+        let blank = payments.filter { $0.cents == 0 }
+        let owed = SettleBalance.from(splits.splits).filter { $0.owed > 0 }
+        // The tap you just made, with what it cost.
+        if let tap = payments.first(where: { $0.source == .tap && $0.cents > 0 && abs($0.date.timeIntervalSinceNow) < 600 }) {
+            notice("You spent \(tap.formattedAmount) at \(tap.merchant)", tap.card.isEmpty ? "Apple Pay · just now" : "\(tap.card) · just now",
+                   "checkmark", warm: false) { opened = tap }
+                .accessibilityIdentifier("latest-tap")
+        }
+        if let first = blank.first {
+            notice(blank.count == 1 ? "Add the amount for \(first.merchant)" : "\(blank.count) payments need an amount",
+                   "Apple Pay didn't share it", "pencil", warm: true) { editing = first }
+        }
+        if !owed.isEmpty {
+            let total = money(owed.reduce(0) { $0 + $1.owed })
+            notice(owed.count == 1 ? "\(owed[0].person.name) owes you \(total)" : "\(owed.count) friends owe you \(total)",
+                   "See who and send a reminder", "person.2.fill", warm: false) { router.tab = .friends }
+        }
+        if store.lastTapAt != nil, tapAlertsOff {
+            notice("See what you spent after every tap", "Turn on notifications", "bell.fill", warm: true) {
+                Task {
+                    if await TapNotifier.requestPermission() { tapAlertsOff = false }
+                    else if let url = URL(string: UIApplication.openNotificationSettingsURLString) { await UIApplication.shared.open(url) }
                 }
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(category.barColor.gradient)
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 1))
-                    .frame(height: grown ? max(10, 130 * value / top) : 10)
-                    .opacity(on ? 1 : 0.3)
-                    .animation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.7).delay(Double(index) * 0.04), value: grown)
             }
-            .frame(height: 160)
-            VStack(spacing: 4) {
-                CategoryIcon(category: category, size: 36)
-                Text(category.short).font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .padding(.top, 11)
-            .opacity(on ? 1 : 0.35)
+            .accessibilityIdentifier("tap-alerts")
         }
-        .contentShape(Rectangle())
-        .onTapGesture { openCategory = category }
-        .accessibilityElement()
-        .accessibilityLabel("\(category.title), \(dollars(value))")
-        .accessibilityHint("Shows its payments")
-        .accessibilityAddTraits(.isButton)
+        if store.lastTapAt == nil {
+            notice("Track every Apple Pay tap", "A two-minute setup, once", "wave.3.right", warm: true) { router.sheet = .setup }
+                .accessibilityIdentifier("setup-banner")
+        }
     }
 
-    // MARK: - Ask
+    private func notice(_ title: String, _ detail: String, _ symbol: String, warm: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(warm ? Theme.coral : Theme.accent)
+                    .frame(width: 40, height: 40)
+                    .background(warm ? Theme.softCoral : Theme.softGreen, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                    Text(detail).font(.footnote).foregroundStyle(Theme.secondary)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.secondary)
+            }
+            .padding(12)
+            .cardSurface(Theme.Radius.medium)
+        }
+        .buttonStyle(PressableStyle())
+    }
 
-    private var askCard: some View {
+    // MARK: - Where it went
+
+    private func breakdown(_ shown: [Payment]) -> some View {
+        let spent = shown.reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }
+        let total = max(spent.values.reduce(0, +), 0.01)
+        // Every category with spending, even one that's hidden now, so the rows add up to the total.
+        let rows = spent.filter { $0.value > 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
+        let top = rows.first?.value ?? 1
+        let visible = allCategories ? rows : Array(rows.prefix(5))
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Where it went", action: "Edit") { router.sheet = .categories }
+                .accessibilityIdentifier("edit-categories")
+            VStack(spacing: 0) {
+                ForEach(visible, id: \.key) { category, value in
+                    Button { openCategory = category } label: { categoryRow(category, value: value, share: value / total, bar: value / top) }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(category.title), \(dollars(value)), \(Int((value / total * 100).rounded())) percent")
+                        .accessibilityHint("Shows its payments").accessibilityAddTraits(.isButton)
+                }
+                if rows.count > 5 {
+                    Button { withAnimation(reduceMotion ? nil : .snappy) { allCategories.toggle() } } label: {
+                        Text(allCategories ? "Show less" : "Show \(rows.count - 5) more").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity).frame(height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 6)
+            .cardSurface()
+        }
+    }
+
+    private func categoryRow(_ category: SpendCategory, value: Double, share: Double, bar: Double) -> some View {
+        HStack(spacing: 12) {
+            CategoryIcon(category: category, size: 40)
+            VStack(alignment: .leading, spacing: 7) {
+                let big = typeSize.isAccessibilitySize
+                let line = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+                line {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(category.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(big ? 2 : 1)
+                        Text("\(Int((share * 100).rounded()))%").font(.caption).foregroundStyle(Theme.secondary).monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(dollars(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                }
+                GeometryReader { geo in
+                    Capsule().fill(Theme.line.opacity(0.55)).overlay(alignment: .leading) {
+                        Capsule().fill(category.barColor).frame(width: max(6, geo.size.width * (grown ? bar : 0)))
+                    }
+                }
+                .frame(height: 6)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - Coming up
+
+    /// Bills due in the next 30 days, soonest first.
+    private var upcoming: [Recurring] {
+        store.recurring.filter { !$0.paused && $0.next < .now.addingTimeInterval(30 * 86_400) }.sorted { $0.next < $1.next }
+    }
+
+    private var upcomingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Coming up", action: "All bills") { router.sheet = .repeating }
+            VStack(spacing: 0) {
+                ForEach(upcoming.prefix(3)) { bill in
+                    if bill.id != upcoming.first?.id { Divider().padding(.leading, 70) }
+                    Button { router.sheet = .repeating } label: { BillRow(bill: bill) }.buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 4)
+            .cardSurface()
+        }
+    }
+
+    // MARK: - Latest payments
+
+    private func recentSection(_ shown: [Payment]) -> some View {
+        let latest = Array(shown.sorted { $0.date > $1.date }.prefix(5))
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: isThisMonth ? "Latest" : "Payments", action: shown.isEmpty ? nil : "See all") { router.seePayments(in: month) }
+            if latest.isEmpty {
+                EmptyPayments(title: "No payments \(isThisMonth ? "yet this month" : "in \(month.formatted(.dateTime.month(.wide)))")") { router.adding = true }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(latest) { tx in
+                        if tx.id != latest.first?.id { Divider().padding(.leading, 70) }
+                        // A tap with no amount goes straight to filling it in.
+                        Button { if tx.cents == 0 { editing = tx } else { opened = tx } } label: {
+                            PaymentRow(tx: tx, split: splits.mark(for: tx.splitIDs), showsDay: true)
+                                .padding(.horizontal, 14).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+                .cardSurface()
+            }
+        }
+    }
+
+    // MARK: - Penny
+
+    private func askCard(_ payments: [Payment]) -> some View {
         let analyst = Analyst(payments: payments, balances: SettleBalance.from(splits.splits))
         let first = Suggester.questions(analyst, memory: AskMemory.shared.interest, recent: AskMemory.shared.recent, limit: 1).first
-        return Button { asking = true } label: {
-            HStack(spacing: 12) {
-                PennyAvatar(size: 50)
+        return Button { router.tab = .penny } label: {
+            HStack(spacing: 14) {
+                PennyAvatar(size: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Ask Penny").font(.headline).foregroundStyle(Theme.ink)
-                    Text(first.map { "“\($0.text)”" } ?? "Questions about your spending")
-                        .font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                    Text(first?.text ?? "Questions about your spending").font(.subheadline).foregroundStyle(Theme.secondary)
+                        .lineLimit(2).multilineTextAlignment(.leading)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.secondary)
             }
             .padding(14)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .cardSurface()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityIdentifier("ask-open")
     }
+}
 
-    // MARK: - Cards
+/// Nothing here yet, and the way to change that.
+struct EmptyPayments: View {
+    let title: String
+    let add: () -> Void
 
-    private var cards: [(name: String, spent: Double)] {
-        let names = Set(monthPayments.map(\.card)).filter { !$0.isEmpty }
-        return names.map { name in (name, monthPayments.filter { $0.card == name }.reduce(0) { $0 + $1.spent }) }
-            .sorted { $0.spent > $1.spent }
-    }
-
-    private var cardStrip: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 12) {
-                ForEach(Array(cards.enumerated()), id: \.element.name) { index, card in
-                    CardFace(name: card.name, detail: dollars(card.spent), style: index)
-                        .frame(width: 168)
-                }
-            }
-            .padding(.horizontal, 18).padding(.vertical, 4)
-        }
-        .scrollIndicators(.hidden)
-        .padding(.horizontal, -18)
-    }
-
-    // MARK: - Banners
-
-    private var setupBanner: some View {
-        Button { settingUp = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "wave.3.right.circle.fill").font(.system(size: 30)).foregroundStyle(.white)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Track every Apple Pay tap").font(.headline)
-                    Text("A two-minute setup in Shortcuts").font(.subheadline).opacity(0.85)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.subheadline.weight(.bold))
-            }
-            .foregroundStyle(.white).padding(16)
-            .background(LinearGradient(colors: [Color(hex: "#E8875A"), Color(hex: "#D9806B"), Color(hex: "#B98AA0")],
-                                       startPoint: .leading, endPoint: .trailing),
-                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(.plain).accessibilityIdentifier("setup-banner")
-    }
-
-    private func settleBanner(_ owed: (name: String, cents: Int, people: Int)) -> some View {
-        Button { settling = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "person.2.fill").font(.system(size: 20)).foregroundStyle(Theme.accent)
-                    .frame(width: 50, height: 50).background(Theme.card, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Settle up").font(.headline).foregroundStyle(Theme.ink)
-                    Text(owed.people == 1 ? "\(owed.name) owes you \(money(owed.cents))" : "\(owed.people) friends owe you \(money(owed.cents))")
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
-            }
-            .padding(14).background(Theme.softGreen, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Payments
-
-    private var days: [(day: Date, payments: [Payment])] {
-        Dictionary(grouping: shown) { calendar.startOfDay(for: $0.date) }
-            .map { ($0.key, $0.value.sorted { $0.date > $1.date }) }
-            .sorted { $0.day > $1.day }
-    }
-
-    private var paymentList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let filter {
-                HStack {
-                    Text(filter.title).font(.headline).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Button("Show all") { withAnimation(.snappy) { self.filter = nil } }.font(.subheadline.weight(.semibold))
-                }
-                .padding(.bottom, 8)
-            }
-            ForEach(days, id: \.day) { group in
-                HStack {
-                    Text(dayTitle(group.day)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
-                    Spacer()
-                    Text(dollars(group.payments.reduce(0) { $0 + $1.spent })).font(.subheadline).foregroundStyle(Theme.secondary)
-                }
-                .padding(.top, 14).padding(.bottom, 4)
-                ForEach(group.payments) { tx in
-                    PaymentRow(tx: tx, split: splits.mark(for: tx.splitIDs))
-                        .contentShape(Rectangle())
-                        // A tap with no amount goes straight to filling it in.
-                        .onTapGesture { if tx.cents == 0 { editing = tx } else { opened = tx } }
-                        .contextMenu {
-                            Button(tx.cents == 0 ? "Add amount" : "Edit", systemImage: "pencil") { editing = tx }
-                            Button("Split the bill", systemImage: "person.2") { splitting = tx }
-                            Divider()
-                            Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { store.delete(tx.id) } }
-                        }
-                    if tx.id != group.payments.last?.id { Divider().padding(.leading, 62) }
-                }
-            }
-        }
-        .padding(.horizontal, 16).padding(.bottom, 14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
-
-    private var emptyState: some View {
+    var body: some View {
         VStack(spacing: 10) {
-            Image("CatOther").resizable().scaledToFit().frame(width: 84, height: 84)
-            Text(filter == nil ? "No payments yet this month" : "No \(filter!.title.lowercased()) this month")
-                .font(.headline).foregroundStyle(Theme.ink)
-            Text("Pay with Apple Pay, tap + to add one, or just say it.")
-                .font(.subheadline).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity).padding(28)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
-
-    private func dayTitle(_ day: Date) -> String {
-        if calendar.isDateInToday(day) { return "Today" }
-        if calendar.isDateInYesterday(day) { return "Yesterday" }
-        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-    }
-
-    // MARK: - Bottom bar
-
-    private func barButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon).font(.headline).foregroundStyle(Theme.ink)
-                .frame(maxWidth: .infinity).frame(height: 60)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.line))
-        }
-    }
-
-    private var bottomBar: some View {
-        HStack(spacing: 10) {
-            Button { speaking = true } label: {
-                Label("Say it", systemImage: "mic.fill").font(.headline).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).frame(height: 60)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            Image("CatOther").resizable().scaledToFit().frame(width: 68, height: 68).accessibilityHidden(true)
+            Text(title).font(.headline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+            Text("Pay with Apple Pay, or add one yourself.").font(.subheadline).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+            Button(action: add) {
+                Label("Add a payment", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 18).frame(height: 44).background(Theme.fill, in: Capsule())
             }
-            .accessibilityIdentifier("voice-add")
-            barButton("Scan", icon: "doc.text.viewfinder") { scanning = true }
-                .accessibilityIdentifier("scan-receipt")
-            barButton("Type it", icon: "keyboard") { adding = true }
+            .buttonStyle(PressableStyle()).padding(.top, 4)
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 4)
-        .background(Theme.background.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) {
-            LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .bottom)
-                .frame(height: 24).offset(y: -24).allowsHitTesting(false)
-        }
+        .frame(maxWidth: .infinity).padding(24)
+        .cardSurface()
     }
+}
+
+/// "Today", "Yesterday", or the date.
+func dayName(_ day: Date, calendar: Calendar = .current) -> String {
+    if calendar.isDateInToday(day) { return "Today" }
+    if calendar.isDateInYesterday(day) { return "Yesterday" }
+    if calendar.isDate(day, equalTo: .now, toGranularity: .year) { return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) }
+    return day.formatted(.dateTime.month(.abbreviated).day().year())
 }
 
 /// One payment in the list.
 struct PaymentRow: View {
     let tx: Payment
     var split: SplitMark?
+    /// Says which day, in lists that aren't grouped by day.
+    var showsDay = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // At the largest text sizes the amount goes under the name, so both stay readable.
+        let big = typeSize.isAccessibilitySize
+        let line = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         HStack(spacing: 12) {
-            CategoryIcon(category: tx.category, size: 46)
+            CategoryIcon(category: tx.category, size: 44)
                 .overlay(alignment: .bottomTrailing) {
                     // A receipt photo is kept with this payment.
                     if ReceiptVault.has(tx.id) {
                         ReceiptThumb(id: tx.id, width: 18).rotationEffect(.degrees(8)).offset(x: 6, y: 4)
                     }
                 }
+            line {
             VStack(alignment: .leading, spacing: 2) {
-                Text(tx.merchant).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(detail).font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                Text(tx.merchant).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(big ? 2 : 1)
+                Text(detail).font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(big ? 2 : 1)
             }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 4) {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: big ? .leading : .trailing, spacing: 4) {
                 if tx.cents == 0 {
-                    Text("Add amount").font(.subheadline.weight(.bold)).foregroundStyle(Color(hex: "#D9734A"))
+                    Text("Add amount").font(.subheadline.weight(.bold)).foregroundStyle(Theme.coral)
                 } else if let back = tx.paidBack, back > 0 {
                     // Friends paid some back: your share, with the full price crossed out under it.
-                    Text(dollars(tx.spent)).font(.body.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(dollars(tx.spent)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Text(tx.formattedAmount).font(.caption.weight(.semibold)).monospacedDigit()
                         .strikethrough().foregroundStyle(Theme.secondary)
                 } else {
-                    Text(tx.formattedAmount).font(.body.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(tx.formattedAmount).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
                 if let split {
                     Label(split == .settled ? "Settled" : "Split", systemImage: split == .settled ? "checkmark" : "person.2.fill")
@@ -477,6 +369,7 @@ struct PaymentRow: View {
                         .background(Theme.softGreen, in: Capsule())
                 }
             }
+            }
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
@@ -484,10 +377,16 @@ struct PaymentRow: View {
 
     private var detail: String {
         if let back = tx.paidBack, back > 0 { return "\(dollars(back)) paid back · your share" }
-        var parts = [tx.category.title]
+        var parts = [showsDay ? Self.short(tx.date) : tx.category.title]
         if !tx.card.isEmpty { parts.append(tx.card) } else if tx.source != .manual { parts.append(tx.source.label) }
         if tx.items.count > 1 { parts.append("\(tx.items.count) items") }
         return parts.joined(separator: " · ")
+    }
+
+    private static func short(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "Today" }
+        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(.dateTime.month(.abbreviated).day())
     }
 }
 
@@ -538,7 +437,8 @@ struct CardFace: View {
                     Text(name).font(.subheadline.weight(.bold)).lineLimit(1)
                     if !detail.isEmpty { Text(detail).font(.caption.weight(.semibold)).monospacedDigit().opacity(0.85) }
                 }
-                .foregroundStyle(light ? Theme.ink : .white)
+                // The pinstripe card is cream in dark mode too.
+                .foregroundStyle(light ? Color(hex: "#1D2821") : .white)
                 .padding(12)
             }
             .shadow(color: .black.opacity(0.08), radius: 6, y: 3)

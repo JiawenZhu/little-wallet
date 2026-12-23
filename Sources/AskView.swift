@@ -8,7 +8,6 @@ struct AskView: View {
     @ObservedObject private var splits = SplitService.shared
     @ObservedObject private var chat = PennyChat.shared
     @StateObject private var listener = VoiceListener()
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var turns: [PennyTurn] { chat.turns }
@@ -52,10 +51,11 @@ struct AskView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: turns) { _, _ in withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) } }
-                .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+                .onAppear { if !turns.isEmpty { proxy.scrollTo("end", anchor: .bottom) } }
             }
             inputBar
         }
+        .readableWidth(760)
         .background(backdrop)
         .onChange(of: listener.phase) { _, phase in
             if phase != .listening, listening {
@@ -82,7 +82,7 @@ struct AskView: View {
     private var backdrop: some View {
         ZStack(alignment: .top) {
             Theme.background
-            RadialGradient(colors: [Color(hex: "#F6D9C4").opacity(0.9), Theme.background.opacity(0)],
+            RadialGradient(colors: [Theme.softCoral, Theme.background.opacity(0)],
                            center: .top, startRadius: 10, endRadius: 420)
                 .frame(height: 520)
         }
@@ -109,11 +109,6 @@ struct AskView: View {
                 }
                 .accessibilityLabel("Start over")
             }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
-                    .frame(width: 40, height: 40).background(Theme.card, in: Circle())
-            }
-            .accessibilityLabel("Close")
         }
         .buttonStyle(.plain).foregroundStyle(Theme.ink)
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
@@ -137,7 +132,7 @@ struct AskView: View {
                         .padding(.horizontal, -16)
                     DriftingChips(questions: Array(suggestions.dropFirst(half)), speed: -16, ask: ask)
                         .padding(.horizontal, -16)
-                    Text("PayPal & Venmo — just tap").font(.caption.weight(.bold)).foregroundStyle(Theme.secondary)
+                    Text("Get paid back").font(.caption.weight(.bold)).foregroundStyle(Theme.secondary)
                         .textCase(.uppercase).padding(.leading, 4).padding(.top, 8)
                     PennyQuickActions(ask: ask)
                 }
@@ -167,7 +162,7 @@ struct AskView: View {
             if !typed.trimmingCharacters(in: .whitespaces).isEmpty && !listening {
                 Button { ask(typed) } label: {
                     Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 42, height: 42).background(Theme.accent, in: Circle())
+                        .frame(width: 42, height: 42).background(Theme.fill, in: Circle())
                 }
                 .accessibilityLabel("Send")
             } else {
@@ -176,7 +171,7 @@ struct AskView: View {
                 } label: {
                     Image(systemName: listening ? "stop.fill" : "mic.fill").font(.system(size: 17, weight: .bold))
                         .frame(width: 42, height: 42)
-                        .background(listening ? Color(hex: "#E8875A") : Theme.accent, in: Circle())
+                        .background(listening ? Color(hex: "#E8875A") : Theme.fill, in: Circle())
                         .foregroundStyle(.white)
                 }
                 .accessibilityLabel(listening ? "Stop listening" : "Ask out loud")
@@ -258,12 +253,12 @@ struct AskView: View {
         }
     }
 
-    /// Something to do in PayPal: Penny lays it out as a card, and nothing happens until it's confirmed.
+    /// Something to write: Penny lays it out as a card, and nothing goes out until you send it.
     private func act(_ shown: String, request: String) {
         typed = ""
         typing = false
         memory.asked(shown, topics: ["act"])
-        let reply = PennyPlanner.reply(to: request, splits: splits, paypal: PayPalLink.shared, context: &chat.context)
+        let reply = PennyPlanner.reply(to: request, splits: splits, context: &chat.context)
         start(shown)
         after(.milliseconds(reduceMotion ? 0 : 900)) { finish(reply) }
     }
@@ -376,7 +371,7 @@ private struct YourBubble: View {
             Spacer(minLength: 60)
             Text(text).font(.body.weight(.medium)).foregroundStyle(.white)
                 .padding(.horizontal, 16).padding(.vertical, 11)
-                .background(Theme.accent, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22,
+                .background(Theme.fill, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22,
                                                                      bottomTrailingRadius: 6, topTrailingRadius: 22, style: .continuous))
         }
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -394,7 +389,7 @@ private struct PennyReply: View {
             PennyBubble {
                 Text(insight.text).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if let headline = insight.headline, headline.hasPrefix("$") || headline.hasPrefix("+") || headline.hasPrefix("−") || headline.hasSuffix("×") {
-                    Text(headline).font(.system(size: 34, weight: .heavy, design: .rounded)).monospacedDigit()
+                    Text(headline).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
                 }
                 if !insight.rows.isEmpty { receipt }
@@ -475,7 +470,7 @@ private struct PennyReply: View {
 }
 
 /// Penny drops a box of choices into the chat: tap one and she carries on. Nothing is sent from here — a tap only
-/// lays out the next step, and money moves only from the card you confirm.
+/// lays out the next step, and you send every message yourself.
 struct ChoiceBox: View {
     let choices: [AskQuestion]
     let ask: (AskQuestion) -> Void
@@ -487,8 +482,7 @@ struct ChoiceBox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("📦").font(.system(size: 18))
-                Text(picked == nil ? "Tap one" : "Got it!").font(.system(.subheadline, design: .rounded).weight(.heavy))
+                Text(picked == nil ? "Tap one" : "Got it!").font(.system(.subheadline, design: .rounded).weight(.bold))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 Text("Nothing is sent yet").font(.caption2.weight(.semibold)).foregroundStyle(Theme.secondary)
@@ -503,9 +497,9 @@ struct ChoiceBox: View {
         }
         .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: "#FFF4E2"))
+            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.softCoral)
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Color(hex: "#E8B98A"), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+                    .strokeBorder(Theme.coral.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
                 .shadow(color: Color(hex: "#C98A55").opacity(0.18), radius: 12, y: 6)
         )
         .rotationEffect(.degrees(landed || reduceMotion ? 0 : -4), anchor: .topLeading)
@@ -536,9 +530,9 @@ struct ChoiceBox: View {
                     }
                 }
                 Spacer(minLength: 6)
-                Text(chosen ? "✓" : choice.action ?? "Tap").font(.subheadline.weight(.heavy)).foregroundStyle(.white)
+                Text(chosen ? "✓" : choice.action ?? "Tap").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 12).frame(minWidth: 44).frame(height: 32)
-                    .background(chosen ? Color(hex: "#5E8B4A") : Theme.accent, in: Capsule())
+                    .background(chosen ? Color(hex: "#5E8B4A") : Theme.fill, in: Capsule())
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -555,26 +549,17 @@ struct ChoiceBox: View {
     @ViewBuilder
     private func avatar(_ choice: AskQuestion) -> some View {
         if let who = choice.who {
-            Text(String(who.prefix(1)).uppercased()).font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+            Text(String(who.prefix(1)).uppercased()).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(.white)
                 .frame(width: 40, height: 40)
                 .background(SplitPerson.fill(SplitPerson.colors(for: choice.color ?? 1)), in: Circle())
         } else {
             Text(choice.icon ?? choice.emoji).font(.system(size: 22))
-                .frame(width: 40, height: 40).background(Color(hex: "#FBE7CF"), in: Circle())
+                .frame(width: 40, height: 40).background(Theme.softCoral, in: Circle())
         }
     }
 }
 
-/// Springs down a little under the finger.
-struct PressableStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
-    }
-}
-
-/// The PayPal and Venmo things Penny can do, as four tiles on her first screen.
+/// The messages Penny can write, as tiles on her first screen.
 struct PennyQuickActions: View {
     let ask: (AskQuestion) -> Void
 
@@ -588,7 +573,7 @@ struct PennyQuickActions: View {
                             .multilineTextAlignment(.leading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         Text(action.detail ?? "").font(.caption2).foregroundStyle(Theme.secondary).lineLimit(2)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: 92, maxHeight: .infinity, alignment: .topLeading)
                     .padding(12)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.line))

@@ -101,7 +101,7 @@ struct ReceiptScanSheet: View {
                     Button { usingCamera = true } label: {
                         Label("Take a photo", systemImage: "camera.fill")
                             .font(.headline).frame(maxWidth: .infinity).frame(height: 56)
-                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .foregroundStyle(.white)
                     }
                     .accessibilityIdentifier("scan-camera")
@@ -213,7 +213,7 @@ struct ReceiptScanSheet: View {
             HStack(spacing: 12) {
                 ZStack(alignment: .bottomTrailing) {
                     CategoryIcon(category: payment.category, size: 42)
-                    Image(systemName: "link.circle.fill").font(.system(size: 18)).foregroundStyle(.white, Theme.accent)
+                    Image(systemName: "link.circle.fill").font(.system(size: 18)).foregroundStyle(.white, Theme.fill)
                         .offset(x: 4, y: 4)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -277,7 +277,7 @@ struct ReceiptScanSheet: View {
             summaryRow("Items", money(scan.itemsCents))
             if scan.extrasCents > 0 { summaryRow(scan.extrasLabel, money(scan.extrasCents)) }
             HStack {
-                Text("Total").font(.system(.title3, design: .rounded).weight(.heavy))
+                Text("Total").font(.system(.title3, design: .rounded).weight(.bold))
                 Spacer()
                 HStack(spacing: 0) {
                     Text("$")
@@ -288,7 +288,7 @@ struct ReceiptScanSheet: View {
                     .keyboardType(.decimalPad).fixedSize()
                     .accessibilityIdentifier("scan-total")
                 }
-                .font(.system(.title3, design: .rounded).weight(.heavy)).monospacedDigit()
+                .font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
             }
             .foregroundStyle(Theme.ink)
             if scan.itemsCents > scan.totalCents, scan.totalCents > 0 {
@@ -298,6 +298,7 @@ struct ReceiptScanSheet: View {
         }
         .padding(18).padding(.bottom, 10)
         .background(Color.white, in: TornEdge())
+        .environment(\.colorScheme, .light)
         .shadow(color: .black.opacity(0.08), radius: 12, y: 5)
         .animation(.snappy, value: scan.lines.count)
     }
@@ -326,6 +327,7 @@ struct ReceiptScanSheet: View {
                 withAnimation(.snappy) { scan.lines.removeAll { $0.id == line.id }; printed = scan.lines.count }
             } label: {
                 Image(systemName: "minus.circle.fill").font(.body).foregroundStyle(Theme.secondary.opacity(0.6))
+                    .frame(width: 44, height: 44).contentShape(Rectangle()).padding(.horizontal, -10)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(line.name)")
@@ -362,7 +364,7 @@ struct ReceiptScanSheet: View {
             Button { save(split: true) } label: {
                 Label("Split it", systemImage: "person.2.fill")
                     .font(.headline).frame(maxWidth: .infinity).frame(height: 56)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .foregroundStyle(.white)
             }
             .accessibilityIdentifier("scan-split")
@@ -505,6 +507,7 @@ private struct ScanningReceiptArt: View {
                 .padding(18).padding(.bottom, 8)
                 .frame(width: 150, height: 196)
                 .background(Color.white, in: TornEdge())
+        .environment(\.colorScheme, .light)
                 .shadow(color: .black.opacity(0.1), radius: 12, y: 6)
                 .rotationEffect(.degrees(-4))
                 Rectangle().fill(Color(red: 0.55, green: 0.95, blue: 0.7))

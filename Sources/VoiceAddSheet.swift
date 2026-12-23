@@ -88,7 +88,7 @@ struct VoiceAddSheet: View {
                 ZStack {
                     VStack(spacing: 18) {
                         ScatteringText(text: "Tell me what you paid for", gone: !liveText.isEmpty)
-                            .foregroundStyle(Theme.ink.opacity(0.38))
+                            .foregroundStyle(Theme.secondary)
                         VStack(spacing: 8) {
                             example("“$13 strawberries at Trader Joe's”")
                             example("“Uber 18 dollars”")
@@ -126,7 +126,7 @@ struct VoiceAddSheet: View {
                     understand(step == .typing ? typed : liveText)
                 } label: {
                     Image(systemName: "checkmark").font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 64, height: 64).background(Theme.accent, in: Circle())
+                        .frame(width: 64, height: 64).background(Theme.fill, in: Circle())
                 }
                 .buttonStyle(.plain).disabled(currentText.isEmpty).opacity(currentText.isEmpty ? 0.4 : 1)
                 .accessibilityLabel("Done").accessibilityIdentifier("voice-done")
@@ -252,7 +252,7 @@ struct VoiceAddSheet: View {
                           systemImage: plan.wantsSplit ? "person.2.fill" : "checkmark")
                         .font(.headline).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 54)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18))
+                        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18))
                 }
                 .buttonStyle(.plain).disabled(plan.totalCents == 0)
                 .padding(.horizontal, 20).padding(.bottom, 14)
@@ -265,7 +265,7 @@ struct VoiceAddSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Image(systemName: "bag.fill").foregroundStyle(.white).frame(width: 36, height: 36)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10))
+                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 10))
                 TextField("Shop", text: $plan.store).font(.headline).foregroundStyle(Theme.ink)
                 Spacer()
                 Text(Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
@@ -289,6 +289,7 @@ struct VoiceAddSheet: View {
                     .font(.body.weight(.bold).monospacedDigit())
                     Button { plan.lines.removeAll { $0.id == line.id } } label: {
                         Image(systemName: "minus.circle.fill").foregroundStyle(Theme.secondary.opacity(0.6))
+                            .frame(width: 44, height: 44).contentShape(Rectangle()).padding(.horizontal, -10)
                     }
                     .buttonStyle(.plain).accessibilityLabel("Remove \(line.name)")
                 }
@@ -330,7 +331,7 @@ struct VoiceAddSheet: View {
                             .foregroundStyle(index == 0 ? Theme.secondary : Theme.ink)
                     }
                 }
-                Text(plan.people.isEmpty ? "You'll pick who's sharing next." : "Each share is exact to the cent. You'll send links next.")
+                Text(plan.people.isEmpty ? "You'll pick who's sharing next." : "Each share is exact to the cent. Next, ask each friend for theirs.")
                     .font(.caption).foregroundStyle(Theme.secondary)
             }
         }

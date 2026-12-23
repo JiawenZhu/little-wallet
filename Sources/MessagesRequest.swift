@@ -1,30 +1,25 @@
 import SwiftUI
 import MessageUI
 
-/// Asking for money in Messages, where friends can pay with Apple Cash. Apple doesn't let apps fill in an
-/// Apple Cash amount, so the message says what to send and the friend taps Apple Cash in the chat; their
-/// Venmo / PayPal link rides along as a backup.
-enum AppleCashRequest {
-    /// Who to text: a saved phone number or email (iMessage takes both); nil lets the person pick in Messages.
-    static func recipient(_ person: SplitPerson) -> String? {
-        guard let value = person.venmo else { return nil }
-        if value.count == 10, value.allSatisfy(\.isNumber) { return value }
-        if value.contains("@") { return value }
-        return nil
-    }
+/// The words of a message that asks a friend for their share. Little Wallet only writes it; you send it.
+enum MoneyMessage {
+    static func firstName(_ name: String) -> String { name.split(separator: " ").first.map(String.init) ?? name }
 
-    static func request(friend: String, from me: String?, title: String, emojis: String?, amount: String, link: String) -> String {
-        var text = "Hi \(firstName(friend))! 🧊 Your share of \(emojis.map { $0 + " " } ?? "")\(title) is $\(amount)."
-        text += " Easiest: tap + → Apple Cash right here in Messages and send $\(amount)."
-        if !link.isEmpty { text += " Or pay with Venmo or PayPal: \(link)" }
-        if let me, !me.isEmpty { text += " Thanks! – \(me)" }
+    /// One friend's share of one bill.
+    static func share(friend: String, from me: String?, title: String, emojis: String?, amount: String) -> String {
+        let picture = (emojis ?? "").isEmpty ? "" : emojis! + " "
+        var text = "Hi \(firstName(friend))! Your share of \(picture)\(title) is $\(amount). You can send it with Apple Cash right here, or however is easiest."
+        if let me, !me.isEmpty { text += " Thanks! \(me)" } else { text += " Thanks!" }
         return text
     }
 
-    static func firstName(_ name: String) -> String { name.split(separator: " ").first.map(String.init) ?? name }
+    /// Money for something that wasn't split in the app.
+    static func ask(friend: String, cents: Int, reason: String?) -> String {
+        "Hi \(firstName(friend))! Could you send me \(money(cents))\(reason.map { " for \($0)" } ?? "")? Apple Cash works, or however is easiest. Thanks!"
+    }
 
     /// A friendly nudge covering everything a friend still owes.
-    static func reminder(friend: String, owed: Int, splits: [(title: String, date: Date)], link: String?) -> String {
+    static func reminder(friend: String, owed: Int, splits: [(title: String, date: Date)]) -> String {
         // Several splits from one shop on one day read as one ("Trader Joe's (Oct 27, 3 splits)"), not a repeated list.
         var groups: [(title: String, day: String, count: Int)] = []
         for split in splits {
@@ -34,11 +29,8 @@ enum AppleCashRequest {
         }
         var what = groups.prefix(3).map { "\($0.title) (\($0.day)\($0.count > 1 ? ", \($0.count) splits" : ""))" }
         if groups.count > 3 { what.append("\(groups.count - 3) more") }
-        var text = "Hi \(firstName(friend))! Friendly nudge 🧊 You still owe \(money(owed))"
-        if !what.isEmpty { text += " for " + ListFormatter.localizedString(byJoining: what) }
-        text += ". You can send it with Apple Cash right here in Messages"
-        text += link.map { ", or use your link: \($0)" } ?? "."
-        return text
+        let list = what.isEmpty ? "" : " for " + ListFormatter.localizedString(byJoining: what)
+        return "Hi \(firstName(friend))! A friendly nudge: you still owe me \(money(owed))\(list). You can send it with Apple Cash right here, or however is easiest. Thanks!"
     }
 }
 
@@ -59,7 +51,7 @@ struct MessageComposer: View {
         if MFMessageComposeViewController.canSendText() {
             ComposeView(draft: draft, onSent: onSent).ignoresSafeArea()
         } else {
-            ShareView(items: [draft.body] + (draft.image.flatMap(UIImage.init(data:)).map { [$0] } ?? []))
+            ShareView(items: [draft.body] + (draft.image.flatMap(UIImage.init(data:)).map { [$0] } ?? []), onShared: onSent)
                 .presentationDetents([.medium, .large])
         }
     }
@@ -97,8 +89,11 @@ struct MessageComposer: View {
 
     private struct ShareView: UIViewControllerRepresentable {
         let items: [Any]
+        let onShared: () -> Void
         func makeUIViewController(context: Context) -> UIActivityViewController {
-            UIActivityViewController(activityItems: items, applicationActivities: nil)
+            let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            controller.completionWithItemsHandler = { _, completed, _, _ in if completed { onShared() } }
+            return controller
         }
         func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
     }
@@ -117,8 +112,8 @@ struct SplitRequestCard: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("👛").font(.system(size: 22))
-                Text("Little Wallet").font(.system(size: 20, weight: .heavy, design: .rounded))
+                Image("WalletMark").resizable().scaledToFit().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: 7))
+                Text("Little Wallet").font(.system(size: 20, weight: .bold, design: .rounded))
                 Spacer()
                 Text(reminder ? "Reminder" : "Split request").font(.system(size: 13, weight: .bold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
@@ -126,16 +121,16 @@ struct SplitRequestCard: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 22).padding(.vertical, 16)
-            .background(LinearGradient(colors: [Theme.accent, Theme.accent.opacity(0.82)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .background(Theme.hero)
 
             VStack(spacing: 10) {
                 Text(emojis.flatMap { $0.isEmpty ? nil : $0 } ?? "🛒").font(.system(size: 54))
                     .padding(.top, 18)
                 Text(title).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
                 Text(date.formatted(date: .abbreviated, time: .omitted)).font(.system(size: 14)).foregroundStyle(Theme.secondary)
-                Text("\(AppleCashRequest.firstName(friend))'s share").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary)
+                Text("\(MoneyMessage.firstName(friend))'s share").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary)
                     .padding(.top, 8)
-                Text("$\(amount)").font(.system(size: 56, weight: .heavy, design: .rounded)).monospacedDigit()
+                Text("$\(amount)").font(.system(size: 56, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(Theme.ink)
                 if let from, !from.isEmpty {
                     Text("to \(from)").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary)
@@ -143,15 +138,12 @@ struct SplitRequestCard: View {
             }
             .padding(.horizontal, 22)
 
-            HStack(spacing: 6) {
-                Image(systemName: "apple.logo")
-                Text("Cash in Messages  ·  Venmo  ·  PayPal")
-            }
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Theme.ink.opacity(0.75))
-            .frame(maxWidth: .infinity).padding(.vertical, 14)
-            .background(Theme.softGreen)
-            .padding(.top, 22)
+            Text("Split with Little Wallet")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.ink.opacity(0.75))
+                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                .background(Theme.softGreen)
+                .padding(.top, 22)
         }
         .frame(width: 360)
         .background(Color.white)
@@ -163,7 +155,7 @@ struct SplitRequestCard: View {
     /// The card as a PNG for a message.
     @MainActor
     func png() -> Data? {
-        let renderer = ImageRenderer(content: self)
+        let renderer = ImageRenderer(content: environment(\.colorScheme, .light))
         renderer.scale = 3
         return renderer.uiImage?.pngData()
     }

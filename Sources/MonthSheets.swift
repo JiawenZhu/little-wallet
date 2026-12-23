@@ -71,7 +71,7 @@ struct MonthPicker: View {
                             .foregroundStyle(on ? .white : Theme.ink)
                             .padding(.horizontal, 14).padding(.vertical, 10)
                             .frame(minWidth: 104, alignment: .leading)
-                            .background(on ? Theme.accent : Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(on ? Theme.fill : Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? .clear : Theme.line))
                         }
                         .buttonStyle(.plain)
@@ -94,7 +94,7 @@ struct MonthPicker: View {
                     .accessibilityLabel("Previous year")
                 Spacer()
                 VStack(spacing: 2) {
-                    Text(String(year)).font(.system(.title2, design: .rounded).weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(String(year)).font(.system(.title2, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink)
                         .contentTransition(.numericText(value: Double(year)))
                     Text("\(dollars(months.reduce(0) { $0 + (spent[$1] ?? 0) })) spent")
                         .font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary).contentTransition(.numericText())
@@ -129,7 +129,7 @@ struct MonthPicker: View {
                         }
                         .foregroundStyle(on ? .white : Theme.ink)
                         .padding(12)
-                        .background(on ? Theme.accent : Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(on ? Theme.fill : Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .opacity(future ? 0.35 : 1)
                     }
                     .buttonStyle(.plain)
@@ -260,7 +260,7 @@ struct CategoryMonthSheet: View {
                     .transition(.scale(scale: 0.7).combined(with: .opacity))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(category.title).font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink)
-                    Text(dollars(total)).font(.system(size: 36, weight: .heavy, design: .rounded)).monospacedDigit()
+                    Text(dollars(total)).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(Theme.ink).contentTransition(.numericText())
                 }
             }
@@ -275,7 +275,7 @@ struct CategoryMonthSheet: View {
                 fact("\(Int((share * 100).rounded()))%", "of the month")
                 if lastMonth > 0 || total > 0 {
                     fact((change >= 0 ? "+" : "−") + shortDollars(abs(change)), "vs last month",
-                         tint: change > 0 ? Color(hex: "#B5654A") : Theme.accent)
+                         tint: change > 0 ? Theme.coral : Theme.accent)
                 }
             }
         }
@@ -309,7 +309,7 @@ struct CategoryMonthSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(days, id: \.day) { group in
                 HStack {
-                    Text(dayTitle(group.day)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
+                    Text(dayName(group.day)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
                     Spacer()
                     Text(dollars(group.payments.reduce(0) { $0 + $1.spent })).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
@@ -328,9 +328,4 @@ struct CategoryMonthSheet: View {
         .transition(.opacity)
     }
 
-    private func dayTitle(_ day: Date) -> String {
-        if calendar.isDateInToday(day) { return "Today" }
-        if calendar.isDateInYesterday(day) { return "Yesterday" }
-        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-    }
 }

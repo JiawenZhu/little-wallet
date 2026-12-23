@@ -14,15 +14,8 @@
 			</array>
 		</dict>
 	</array>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>SplitAppKey</key>
-	<string>$(SPLIT_APP_KEY)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of a receipt and Little Wallet reads every line. The photo stays on your phone.</string>
 	<key>NSContactsUsageDescription</key>
@@ -31,8 +24,6 @@
 	<string>Say what you paid for and Little Wallet adds it. Your voice stays on your phone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Little Wallet turns what you say into payments on your phone.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Little Wallet connects to a split server on your network while it is being tested.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

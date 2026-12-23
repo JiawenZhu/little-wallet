@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Split any payment: pick who shared it, tap who had what, and send each friend a link where they pay their
-/// share with Venmo or PayPal. The money goes straight to you.
+/// Split any payment: pick who shared it, tap who had what, then ask each friend for their exact share in Messages.
 struct SplitSheet: View {
     @ObservedObject var store: WalletStore
     let transactionID: UUID
-    @Environment(\.openURL) private var openURL
     /// People to start with, by name ("Sam", "Kate Bell"): voice splits pick them for you.
     var presetPeople: [String] = []
     @ObservedObject private var service = SplitService.shared
@@ -16,25 +14,18 @@ struct SplitSheet: View {
     @State private var assigned: [UUID: [String]] = [:]
     @State private var prices: [UUID: Double] = [:]
     @State private var sent: SentSplit?
-    @State private var sending = false
-    @State private var error: String?
+    /// The split being done over, once "Split again" is tapped.
+    @State private var replacing: String?
     @State private var addingFriend = false
-    @State private var venmoFor: SplitPerson?
-    @State private var venmoText = ""
-    @State private var venmoInvalid = false
+    @State private var contactFor: SplitPerson?
+    @State private var contactText = ""
+    @State private var contactInvalid = false
     @State private var pricing: LineItem?
     @State private var priceText = ""
     @State private var appeared = false
     @State private var tapped = 0
-    /// The name friends see on their link, when the account doesn't have one.
-    @AppStorage("split-my-name") private var savedName = ""
-    @State private var askingName = false
-    @State private var nameDraft = ""
-    /// Your own Venmo username: friends' pages open the Venmo app to you when PayPal can't show its Venmo button.
-    @AppStorage("split-my-venmo") private var myVenmo = ""
-    @State private var askingVenmo = false
-    @State private var venmoDraft = ""
-    @State private var myVenmoInvalid = false
+    /// Your name, signed at the end of a request. Set in Settings; optional.
+    @AppStorage("split-my-name") private var myName = ""
     /// For a pile: which of its things are being split, picked like photos in Photos.
     @State private var chosen: Set<UUID> = []
     /// Share the whole bill evenly, or say who had which item.
@@ -49,10 +40,8 @@ struct SplitSheet: View {
     private var itemIDs: [UUID] { allItems.map(\.id) }
     private var items: [LineItem] { allItems.filter { chosen.contains($0.id) } }
 
-    private var myName: String { savedName }
-
     private var me: SplitPerson {
-        SplitPerson(id: "me", name: myName.isEmpty ? "You" : myName, colorIndex: 0, isMe: true, venmo: myVenmo.isEmpty ? nil : myVenmo)
+        SplitPerson(id: "me", name: myName.isEmpty ? "You" : myName, colorIndex: 0, isMe: true)
     }
 
     /// You, then friends you've split with before.
@@ -77,7 +66,7 @@ struct SplitSheet: View {
                         price: amount > 0 ? amount : Double(allItems.reduce(0) { $0 + cents($1) }) / 100)
     }
     /// What's being shared out: the picked items, or the whole bill.
-    private var lines: [LineItem] { byItem ? items : allItems.count > 1 ? [wholeLine] : allItems }
+    private var lines: [LineItem] { byItem ? items : transaction?.items.isEmpty == false ? [wholeLine] : allItems }
 
     /// Tax, tip and fees on top of the items: by item, each line carries its part, so whoever had more pays more of it.
     private var extrasCents: Int {
@@ -104,29 +93,27 @@ struct SplitSheet: View {
     private var totals: [String: Int] {
         SplitMath.totals(lines: lines.map { (charged($0), sharingOrder(who($0))) }, people: sharing)
     }
-    /// The server splits each item in the order people are listed; keep that order so totals match exactly.
+    /// Leftover cents go out in the order people are listed; keep one order so totals never jump around.
     private func sharingOrder(_ ids: [String]) -> [String] { everyone.map(\.id).filter(ids.contains) }
     private var grandTotal: Int { lines.reduce(0) { $0 + charged($1) } }
     private var owedToMe: Int { totals.filter { $0.key != me.id }.values.reduce(0, +) }
-    /// PayPal and Venmo (and the split server) take at most $10,000 for one item.
-    static let maxLineCents = 1_000_000
-    private var tooBig: Bool { lines.contains { charged($0) > Self.maxLineCents } }
-    private var canSend: Bool {
-        sharing.count > 1 && grandTotal > 0 && lines.allSatisfy { !who($0).isEmpty } && owedToMe > 0 && !tooBig
-    }
+    private var canSave: Bool { sharing.count > 1 && grandTotal > 0 && owedToMe > 0 }
 
     var body: some View {
         NavigationStack {
             Group {
                 if let sent {
-                    SentSplitView(split: sent, onNewSplit: { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { self.sent = nil } })
+                    SentSplitView(split: sent, onNewSplit: {
+                        replacing = sent.id
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { self.sent = nil }
+                    })
                         .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 } else {
                     compose.transition(.opacity)
                 }
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle(sent == nil ? "Split the bill" : "Payment links")
+            .navigationTitle(sent == nil ? "Split the bill" : "Get paid back")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
@@ -140,46 +127,23 @@ struct SplitSheet: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .alert("\(venmoFor?.name ?? "Friend") on Venmo", isPresented: Binding(get: { venmoFor != nil }, set: { if !$0 { venmoFor = nil } })) {
-            TextField("@username or phone", text: $venmoText).textInputAutocapitalization(.never).autocorrectionDisabled()
+        .alert("Reach \(contactFor?.name ?? "friend")", isPresented: Binding(get: { contactFor != nil }, set: { if !$0 { contactFor = nil } })) {
+            TextField("Phone or email", text: $contactText).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Save") {
-                if let person = venmoFor, !service.setVenmo(venmoText, for: person.id) { venmoInvalid = true }
-                venmoFor = nil
+                if let person = contactFor, !service.setContact(contactText, for: person.id) { contactInvalid = true }
+                contactFor = nil
             }
-            Button("Cancel", role: .cancel) { venmoFor = nil }
+            Button("Cancel", role: .cancel) { contactFor = nil }
         } message: {
-            Text("Venmo requests will go straight to them.")
+            Text("Requests in Messages will be addressed to them.")
         }
-        .alert("That doesn't look like a Venmo username or phone number.", isPresented: $venmoInvalid) { Button("OK") {} }
+        .alert("That doesn't look like a phone number or email.", isPresented: $contactInvalid) { Button("OK") {} }
         .alert("Price of \(pricing?.name ?? "item")", isPresented: Binding(get: { pricing != nil }, set: { if !$0 { pricing = nil } })) {
             TextField("0.00", text: $priceText).keyboardType(.decimalPad)
             Button("Save") { savePrice() }
             Button("Cancel", role: .cancel) { pricing = nil }
         } message: {
             Text("Check your receipt for the exact price.")
-        }
-        .alert("Your Venmo username", isPresented: $askingVenmo) {
-            TextField("@username", text: $venmoDraft).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Save") {
-                let handle = venmoDraft.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: ["@"])
-                if handle.isEmpty { myVenmo = "" }
-                else if handle.count >= 5, handle.count <= 30, handle.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }), handle.allSatisfy(\.isASCII) { myVenmo = handle }
-                else { myVenmoInvalid = true }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("If a friend's phone can't show PayPal's Venmo button, their link opens the Venmo app to you instead.")
-        }
-        .alert("That doesn't look like a Venmo username.", isPresented: $myVenmoInvalid) { Button("OK") {} }
-        .alert("Your name", isPresented: $askingName) {
-            TextField("First name", text: $nameDraft).textInputAutocapitalization(.words)
-            Button("Send") {
-                savedName = String(nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
-                if !savedName.isEmpty { send() }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Friends see who they're paying back.")
         }
         .sensoryFeedback(.selection, trigger: tapped)
     }
@@ -208,9 +172,9 @@ struct SplitSheet: View {
                                     .onTapGesture { toggle(person) }
                                     .contextMenu {
                                         if !person.isMe && service.friends.contains(person) {
-                                            Button(person.venmo == nil ? "Add Venmo username" : "Venmo: \(Venmo.label(person.venmo!))", systemImage: "at") {
-                                                venmoText = person.venmo.map { $0.allSatisfy(\.isNumber) ? $0 : "@" + $0 } ?? ""
-                                                venmoFor = person
+                                            Button(person.contact == nil ? "Add phone or email" : Contact.label(person.contact!), systemImage: "message") {
+                                                contactText = person.contact ?? ""
+                                                contactFor = person
                                             }
                                             Button("Forget \(person.name)", systemImage: "person.badge.minus", role: .destructive) {
                                                 sharing.removeAll { $0 == person.id }
@@ -240,7 +204,6 @@ struct SplitSheet: View {
                     .scrollIndicators(.hidden)
                     // Selected people glow; don't cut the glow off at the row's edges.
                     .scrollClipDisabled()
-                    myVenmoRow
                 }
 
                 if byItem && !items.isEmpty && sharing.count > 1 {
@@ -250,46 +213,12 @@ struct SplitSheet: View {
                     evenNote(line)
                 }
 
-                if tooBig {
-                    Label("PayPal and Venmo take up to \(money(Self.maxLineCents)) per item. Lower the price, or split it into smaller items.",
-                          systemImage: "exclamationmark.circle.fill")
-                        .font(.footnote).foregroundStyle(Color(red: 0.6, green: 0.38, blue: 0.1))
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(red: 0.99, green: 0.94, blue: 0.84), in: RoundedRectangle(cornerRadius: 14))
-                }
-                if let error {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Color(red: 0.71, green: 0.28, blue: 0.24))
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(red: 0.97, green: 0.89, blue: 0.87), in: RoundedRectangle(cornerRadius: 14))
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
             }
             .padding(16)
             .padding(.bottom, 120)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) { sendBar }
-    }
-
-    private var myVenmoRow: some View {
-        Button {
-            venmoDraft = myVenmo.isEmpty ? "" : "@" + myVenmo
-            askingVenmo = true
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "v.circle.fill").font(.system(size: 18))
-                    .foregroundStyle(.white, Color(red: 0, green: 0.55, blue: 1))
-                Text(myVenmo.isEmpty ? "Add your Venmo so friends can pay you there" : "Friends can pay your Venmo @\(myVenmo)")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Spacer(minLength: 4)
-                Image(systemName: myVenmo.isEmpty ? "plus" : "pencil").font(.caption2.weight(.bold)).foregroundStyle(Theme.secondary)
-            }
-            .padding(.horizontal, 12).frame(height: 36)
-            .background(Theme.card, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("split-my-venmo")
+        .safeAreaInset(edge: .bottom) { saveBar }
     }
 
     private func section<Content: View>(_ title: String, detail: String, @ViewBuilder content: () -> Content) -> some View {
@@ -304,7 +233,7 @@ struct SplitSheet: View {
         }
     }
 
-    private var sendBar: some View {
+    private var saveBar: some View {
         VStack(spacing: 10) {
             if sharing.count > 1 {
                 ScrollView(.horizontal) {
@@ -325,35 +254,13 @@ struct SplitSheet: View {
                 .scrollIndicators(.hidden)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            Button(action: send) {
-                HStack(spacing: 10) {
-                    if sending { ProgressView().tint(.white) } else { Image(systemName: "paperplane.fill") }
-                    Text(sending ? "Making links…" : owedToMe > 0 ? "Send links · get back \(money(owedToMe))" : "Send payment links")
-                        .contentTransition(.numericText())
-                }
-                .font(.headline).frame(maxWidth: .infinity).frame(height: 54)
-                .background(canSend ? Theme.accent : Theme.secondary.opacity(0.35), in: RoundedRectangle(cornerRadius: 18))
-                .foregroundStyle(.white)
+            Button(action: save) {
+                Text(owedToMe > 0 ? "Split and get back \(money(owedToMe))" : "Add someone to split with")
+                    .contentTransition(.numericText())
             }
-            .buttonStyle(.plain)
-            .disabled(!canSend || sending)
-            .accessibilityIdentifier("split-send")
-            Button(action: requestWithVenmo) {
-                HStack(spacing: 8) {
-                    Text("V").font(.system(size: 15, weight: .black, design: .rounded))
-                        .frame(width: 22, height: 22).background(.white, in: Circle()).foregroundStyle(Self.venmoBlue)
-                    Text(people.count > 2 ? "Request each in Venmo" : "Request in Venmo")
-                }
-                .font(.headline).frame(maxWidth: .infinity).frame(height: 50)
-                .background(canSend ? Self.venmoBlue : Theme.secondary.opacity(0.35), in: RoundedRectangle(cornerRadius: 18))
-                .foregroundStyle(.white)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canSend || sending)
-            .accessibilityHint("Opens Venmo with each friend's exact share filled in")
-            .accessibilityIdentifier("split-venmo")
-            Text("Links: friends pay with Apple Cash, Venmo or PayPal. Venmo: you request each share right in Venmo.")
-                .font(.caption2).foregroundStyle(Theme.secondary)
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(!canSave)
+            .accessibilityIdentifier("split-save")
         }
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
         .background(.ultraThinMaterial)
@@ -397,7 +304,6 @@ struct SplitSheet: View {
                 if byItem { focus = person.id }
             }
             tears += 1
-            error = nil
         }
     }
 
@@ -414,27 +320,19 @@ struct SplitSheet: View {
     private func savePrice() {
         guard let item = pricing else { return }
         let value = Double(priceText.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) }) ?? 0
-        withAnimation(.snappy) { prices[item.id] = max(0, min(value, 10_000)) }
+        withAnimation(.snappy) { prices[item.id] = max(0, min(value, 9_999_999.99)) }
         store.setPrice(value > 0 ? value : nil, line: item.id, in: transactionID)
         pricing = nil
     }
 
-    private func send() {
-        guard canSend else { return }
-        guard !myName.isEmpty else { nameDraft = ""; askingName = true; return }
-        sending = true
-        error = nil
-        let lines = lines.map { SplitService.Line(item: $0, price: Double(charged($0)) / 100, people: sharingOrder(who($0)), emoji: emoji($0)) }
-        Task {
-            do {
-                let result = try await service.send(title: title, method: transaction.map(Self.method) ?? "Apple Pay", paidAt: transaction?.date ?? .now,
-                                                    me: me, people: people, lines: lines)
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { sent = result }
-            } catch {
-                withAnimation(.snappy) { self.error = error.localizedDescription }
-            }
-            sending = false
-        }
+    /// Keeps the split on this phone, then shows each friend's share to ask for.
+    private func save() {
+        guard canSave else { return }
+        let emojis = String((byItem ? items : allItems).map { emoji($0) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(4).joined())
+        let split = service.record(title: title, method: transaction.map(Self.method) ?? "Apple Pay", people: people,
+                                   itemIDs: lines.map(\.id), emojis: emojis, totals: totals, replacing: replacing)
+        replacing = nil
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { sent = split }
     }
 
     private func name(_ id: String) -> String { everyone.first { $0.id == id }?.name ?? "" }
@@ -451,7 +349,6 @@ struct SplitSheet: View {
                         mode = option
                         if option == .byItem, focus == nil { focus = people.first(where: { !$0.isMe })?.id ?? me.id }
                         tears += 1
-                        error = nil
                     }
                 } label: {
                     VStack(spacing: 2) {
@@ -462,7 +359,7 @@ struct SplitSheet: View {
                     .foregroundStyle(mode == option ? .white : Theme.ink)
                     .background {
                         if mode == option {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill)
                                 .matchedGeometryEffect(id: "mode", in: modeSpace)
                         }
                     }
@@ -501,11 +398,11 @@ struct SplitSheet: View {
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { focus = person.id }
                         } label: {
                             HStack(spacing: 6) {
-                                Text(person.initial).font(.caption.weight(.heavy))
+                                Text(person.initial).font(.caption.weight(.bold))
                                     .frame(width: 24, height: 24).background(person.avatar, in: Circle()).foregroundStyle(.white)
                                 Text(person.isMe ? "You" : person.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                                 if count > 0 {
-                                    Text("\(count)").font(.caption2.weight(.heavy)).monospacedDigit()
+                                    Text("\(count)").font(.caption2.weight(.bold)).monospacedDigit()
                                         .padding(.horizontal, 6).frame(height: 18)
                                         .background(on ? Color.white.opacity(0.3) : person.color.opacity(0.18), in: Capsule())
                                         .contentTransition(.numericText())
@@ -553,7 +450,7 @@ struct SplitSheet: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(on ? person.color : Theme.secondary.opacity(0.45), lineWidth: 2)
                     if on {
-                        Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundStyle(.white)
+                        Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                             .transition(.scale(scale: 0.3).combined(with: .opacity))
                     }
                 }
@@ -574,7 +471,7 @@ struct SplitSheet: View {
                 HStack(spacing: -6) {
                     ForEach(claimed.compactMap { id in people.first { $0.id == id } }) { owner in
                         Circle().fill(owner.avatar).frame(width: 18, height: 18)
-                            .overlay(Text(owner.initial).font(.system(size: 9, weight: .heavy)).foregroundStyle(.white))
+                            .overlay(Text(owner.initial).font(.system(size: 9, weight: .bold)).foregroundStyle(.white))
                             .overlay(Circle().strokeBorder(Theme.card, lineWidth: 1.5))
                             .transition(.scale.combined(with: .opacity))
                     }
@@ -606,25 +503,6 @@ struct SplitSheet: View {
         }
         .padding(14)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    static let venmoBlue = Color(red: 0, green: 0.55, blue: 1)
-
-    /// Requests each friend's exact share in Venmo, no server needed. Venmo's own group split can only share one
-    /// amount evenly (and counts you again), so each friend gets their own request; with one friend Venmo opens now.
-    private func requestWithVenmo() {
-        guard canSend else { return }
-        let emojis = String((byItem ? items : allItems).map { emoji($0) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(4).joined())
-        let split = service.recordVenmo(title: title, method: transaction.map(Self.method) ?? "Apple Pay", people: people,
-                                        itemIDs: lines.map(\.id), emojis: emojis, totals: totals)
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { sent = split }
-        if split.shares.count == 1, let (id, share) = split.shares.first, let person = people.first(where: { $0.id == id }) {
-            let recipient = service.friends.first { $0.id == id }?.venmo ?? person.venmo
-            if let url = Venmo.requestURL(recipient: recipient, amount: share.total, note: Venmo.note(title: split.title, emojis: split.emojis)) {
-                openURL(url)
-                service.markRequested(split: split.id, person: id)
-            }
-        }
     }
 
     /// How the payment was made, as friends see it: "Apple Pay", the card's name, or where it came from.
@@ -663,7 +541,7 @@ private struct ReceiptHeader: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                Text(money(total)).font(.system(.title2, design: .rounded).weight(.heavy)).monospacedDigit()
+                Text(money(total)).font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
                     .contentTransition(.numericText()).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.55)
                 if let transaction, transaction.cents != total {
@@ -709,24 +587,16 @@ private struct PersonBubble: View {
     var body: some View {
         VStack(spacing: 6) {
             Text(person.initial)
-                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                .font(.system(size: 22, weight: .bold, design: .rounded))
                 .frame(width: 54, height: 54)
                 .background(selected ? person.avatar : AnyShapeStyle(person.color.opacity(0.25)), in: Circle())
                 .foregroundStyle(.white)
                 .overlay(Circle().strokeBorder(.white, lineWidth: selected ? 3 : 0))
                 .shadow(color: selected ? person.color.opacity(0.45) : .clear, radius: 8, y: 3)
-                .overlay(alignment: .topTrailing) {
-                    if person.venmo != nil {
-                        Image(systemName: "v.circle.fill").font(.system(size: 16))
-                            .foregroundStyle(.white, Color(red: 0, green: 0.55, blue: 1))
-                            .background(Circle().fill(.white).padding(1))
-                            .accessibilityHidden(true)
-                    }
-                }
                 .overlay(alignment: .bottomTrailing) {
                     if selected {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 18))
-                            .foregroundStyle(.white, Theme.accent)
+                            .foregroundStyle(.white, Theme.fill)
                             .background(Circle().fill(.white).padding(2))
                             .transition(.scale.combined(with: .opacity))
                     }
@@ -750,27 +620,28 @@ private struct PersonBubble: View {
     }
 }
 
-// MARK: - After sending
+// MARK: - After saving
 
-/// Each friend's link, with live status: Sent, Opened, Paid.
+/// Each friend's share: ask for it in Messages, then mark it paid when the money arrives.
 struct SentSplitView: View {
     let split: SentSplit
     var onNewSplit: (() -> Void)? = nil
     @ObservedObject private var service = SplitService.shared
-    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     @State private var shown = false
-    @State private var copied: String?
-    @State private var composing: MessageDraft?
+    @State private var composing: Asking?
+    @State private var confirmingDelete = false
+
+    private struct Asking: Identifiable {
+        let person: SplitPerson
+        let draft: MessageDraft
+        var id: UUID { draft.id }
+    }
 
     private var current: SentSplit { service.splits.first { $0.id == split.id } ?? split }
-    private var isVenmo: Bool { current.id.hasPrefix(SplitService.venmoPrefix) }
-    /// The friend to ask next in Venmo: the first one not asked yet.
-    private var nextUp: String? { friends.first { current.shares[$0.id]?.status == "sent" }?.id }
     private var friends: [SplitPerson] { current.people.filter { !$0.isMe && current.shares[$0.id] != nil } }
-    private var paidCents: Int {
-        current.shares.values.filter { $0.status == "paid" }.reduce(0) { $0 + Int(((Double($1.total) ?? 0) * 100).rounded()) }
-    }
-    private var owedCents: Int { current.shares.values.reduce(0) { $0 + Int(((Double($1.total) ?? 0) * 100).rounded()) } }
+    private var paidCents: Int { current.shares.values.filter(\.isPaid).reduce(0) { $0 + $1.cents } }
+    private var owedCents: Int { current.shares.values.reduce(0) { $0 + $1.cents } }
 
     var body: some View {
         ScrollView {
@@ -781,44 +652,48 @@ struct SentSplitView: View {
                         if let share = current.shares[person.id] {
                             card(person, share)
                                 .offset(y: shown ? 0 : 40).opacity(shown ? 1 : 0)
-                                .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.08 * Double(index) + 0.15), value: shown)
+                                .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.08 * Double(index) + 0.1), value: shown)
                         }
                     }
                 }
-                Text(isVenmo
-                     ? "Venmo doesn't tell other apps when you're paid. When a friend's payment arrives in Venmo, tap ⋯ › Mark as paid."
-                     : "Request in Messages and friends can pay with Apple Cash right in the chat. Their link also takes Venmo, PayPal or a card, and those show up here.")
-                    .font(.caption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.horizontal, 12)
-                if let onNewSplit {
-                    Button("Split again", systemImage: "arrow.counterclockwise", action: onNewSplit)
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                if !current.isSettled {
+                    Text("Little Wallet can't see payments arrive. When a friend pays you, tap Paid.")
+                        .font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.horizontal, 12)
                 }
+                HStack(spacing: 28) {
+                    // Once someone has paid, starting over would lose what they paid.
+                    if let onNewSplit, paidCents == 0 { Button("Split again", systemImage: "arrow.counterclockwise", action: onNewSplit).foregroundStyle(Theme.accent) }
+                    Button("Delete split", systemImage: "trash") { confirmingDelete = true }.foregroundStyle(Theme.danger)
+                }
+                .font(.subheadline.weight(.semibold)).buttonStyle(.plain).padding(.top, 4)
             }
             .padding(16)
+            .readableWidth()
         }
         .onAppear { withAnimation { shown = true } }
-        .task(id: split.id) {
-            // Follow payments while this screen is open.
-            while !Task.isCancelled {
-                await service.refresh(split.id)
-                if current.isSettled { break }
-                try? await Task.sleep(for: .seconds(3))
-            }
-        }
         .sensoryFeedback(.success, trigger: current.paidCount)
-        .sheet(item: $composing) { MessageComposer(draft: $0) }
+        .sheet(item: $composing) { asking in
+            MessageComposer(draft: asking.draft) { service.markRequested(split: current.id, person: asking.person.id) }
+        }
+        .confirmationDialog("Delete this split?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete split", role: .destructive) {
+                service.delete(current.id)
+                if let onNewSplit { onNewSplit() } else { dismiss() }
+            }
+        } message: {
+            Text("The payment stays. Who owes what for it is removed.")
+        }
     }
 
-    /// Opens Messages to this friend with what they owe, the receipt picture and their link; they pay with Apple Cash there.
-    private func requestInMessages(_ person: SplitPerson, _ share: SplitShare) {
-        let saved = service.friends.first { $0.id == person.id } ?? person
-        let me = current.people.first(where: \.isMe)?.name
+    /// Opens Messages to this friend with what they owe and the receipt picture.
+    private func ask(_ person: SplitPerson, _ share: SplitShare) {
+        let me = UserDefaults.standard.string(forKey: "split-my-name")
         let card = SplitRequestCard(title: current.title, emojis: current.emojis, date: current.createdAt,
                                     amount: share.total, friend: person.name, from: me)
-        composing = MessageDraft(recipients: AppleCashRequest.recipient(saved).map { [$0] } ?? [],
-                                 body: AppleCashRequest.request(friend: person.name, from: me, title: current.title,
-                                                                emojis: current.emojis, amount: share.total, link: share.link),
-                                 image: card.png())
+        composing = Asking(person: person, draft: MessageDraft(
+            recipients: service.contact(for: person).map { [$0] } ?? [],
+            body: MoneyMessage.share(friend: person.name, from: me, title: current.title, emojis: current.emojis, amount: share.total),
+            image: card.png()))
     }
 
     private var progress: some View {
@@ -840,147 +715,63 @@ struct SentSplitView: View {
                     .font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
                 Text("\(current.title) · \(current.paidCount) of \(current.shares.count) paid")
-                    .font(.caption).foregroundStyle(Theme.secondary).contentTransition(.numericText())
+                    .font(.subheadline).foregroundStyle(Theme.secondary).contentTransition(.numericText())
             }
             Spacer()
         }
         .padding(16)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
+        .cardSurface(22)
+        .accessibilityElement(children: .combine)
     }
 
     private func card(_ person: SplitPerson, _ share: SplitShare) -> some View {
-        let paid = share.status == "paid"
-        let message = "Hi \(person.name)! \(current.emojis ?? "🛒") Your share of \(current.title) is $\(share.total). You can pay me back with Venmo or PayPal here: \(share.link)"
-        return VStack(spacing: 12) {
+        VStack(spacing: 14) {
             HStack(spacing: 12) {
-                Text(person.initial).font(.system(size: 18, weight: .heavy, design: .rounded))
-                    .frame(width: 44, height: 44).background(person.avatar, in: Circle()).foregroundStyle(.white)
-                VStack(alignment: .leading, spacing: 2) {
+                PersonAvatar(name: person.name, colorIndex: person.colorIndex, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(person.name).font(.headline).foregroundStyle(Theme.ink)
-                    StatusPill(status: share.status, via: share.paidVia, venmo: isVenmo)
+                    StatusChip(share: share)
                 }
                 Spacer()
-                Text("$\(share.total)").font(.system(.title3, design: .rounded).weight(.heavy)).monospacedDigit()
-                    .foregroundStyle(paid ? Theme.accent : Theme.ink)
-                    .strikethrough(paid, color: Theme.accent.opacity(0.6))
+                Text("$\(share.total)").font(Theme.number(20)).monospacedDigit()
+                    .foregroundStyle(share.isPaid ? Theme.accent : Theme.ink)
             }
-            if !paid && isVenmo {
-                let next = nextUp == person.id
+            if share.isPaid {
+                Button("Not paid after all") { withAnimation(.spring) { service.markUnpaid(split: current.id, person: person.id) } }
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary).buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
                 HStack(spacing: 8) {
-                    Button { requestInVenmo(person, share) } label: {
-                        HStack(spacing: 6) {
-                            Text("V").font(.system(size: 13, weight: .black, design: .rounded))
-                                .frame(width: 18, height: 18).background(.white, in: Circle()).foregroundStyle(SplitSheet.venmoBlue)
-                            Text(share.status == "requested" ? "Request again" : "Request $\(share.total) in Venmo")
-                        }
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40)
-                        .background(share.status == "requested" ? SplitSheet.venmoBlue.opacity(0.5) : SplitSheet.venmoBlue, in: Capsule())
-                        .foregroundStyle(.white)
-                        .scaleEffect(next ? 1.02 : 1)
+                    Button { ask(person, share) } label: {
+                        Label(share.status == "requested" ? "Ask again" : "Ask in Messages", systemImage: "message.fill")
+                            .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .background(Theme.fill, in: Capsule()).foregroundStyle(.white)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("venmo-request-\(person.name)")
+                    .buttonStyle(PressableStyle())
+                    .accessibilityHint("Writes a message to \(person.name) for you to send")
+                    .accessibilityIdentifier("split-ask-\(person.name)")
                     Menu {
-                        Button("Paid in Venmo", systemImage: "checkmark.circle") {
-                            withAnimation(.spring) { service.markPaidByHand(split: current.id, person: person.id, via: "Venmo") }
+                        ForEach(["Apple Cash", "Cash", "Bank transfer"], id: \.self) { way in
+                            Button(way, systemImage: PayMethods.info(for: way).symbol) { paid(person, via: way) }
                         }
-                        Button("Paid with Apple Cash", systemImage: "apple.logo") {
-                            withAnimation(.spring) { service.markPaidByHand(split: current.id, person: person.id, via: "Apple Cash") }
-                        }
-                        Button("Paid another way", systemImage: "checkmark.seal") {
-                            withAnimation(.spring) { service.markPaidByHand(split: current.id, person: person.id) }
-                        }
+                        Button("Another way", systemImage: "checkmark.seal") { paid(person, via: "marked by you") }
                     } label: {
-                        Image(systemName: "ellipsis").frame(width: 40, height: 40)
-                            .background(Theme.background, in: Circle()).foregroundStyle(Theme.ink)
+                        Label("Paid", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 18).frame(height: 44).background(Theme.softGreen, in: Capsule())
                     }
                     .accessibilityLabel("Mark \(person.name) paid")
+                    .accessibilityIdentifier("split-paid-\(person.name)")
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
-            } else if !paid {
-                HStack(spacing: 8) {
-                    Button { requestInMessages(person, share) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "message.fill")
-                            Text("Request in Messages")
-                        }
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40)
-                        .background(Theme.accent, in: Capsule()).foregroundStyle(.white)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens Messages, where \(person.name) can pay you with Apple Cash")
-                    .accessibilityIdentifier("split-send-\(person.name)")
-                    Button {
-                        UIPasteboard.general.string = share.link
-                        withAnimation(.snappy) { copied = person.id }
-                    } label: {
-                        Image(systemName: copied == person.id ? "checkmark" : "doc.on.doc")
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 40, height: 40).background(Theme.softGreen, in: Circle()).foregroundStyle(Theme.accent)
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("Copy \(person.name)'s link")
-                    Menu {
-                        if let url = URL(string: share.link) {
-                            ShareLink(item: url, message: Text(message)) { Label("Share payment link", systemImage: "square.and.arrow.up") }
-                        }
-                        Button(venmo(person).map { "Request from \(Venmo.label($0)) in Venmo" } ?? "Request in Venmo (free)", systemImage: "v.circle") {
-                            requestInVenmo(person, share)
-                        }
-                        Divider()
-                        Button("Paid with Apple Cash", systemImage: "apple.logo") {
-                            withAnimation(.spring) { service.markPaidByHand(split: current.id, person: person.id, via: "Apple Cash") }
-                        }
-                        Button("Mark as paid", systemImage: "checkmark.circle") {
-                            withAnimation(.spring) { service.markPaidByHand(split: current.id, person: person.id) }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 40, height: 40)
-                            .background(Theme.background, in: Circle()).foregroundStyle(Theme.ink)
-                    }
-                    .accessibilityLabel("More for \(person.name)")
-                }
-                .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .top)))
             }
         }
-        .padding(14)
-        .background(paid ? Theme.softGreen : Theme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(
-            paid ? Theme.accent.opacity(0.35) : (isVenmo && nextUp == person.id ? SplitSheet.venmoBlue.opacity(0.6) : .clear),
-            lineWidth: isVenmo && nextUp == person.id && !paid ? 2 : 1))
-        .animation(.spring(response: 0.5, dampingFraction: 0.75), value: paid)
-        .accessibilityIdentifier("split-share-\(person.name)")
+        .padding(16)
+        .cardSurface(22)
+        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: share)
     }
 
-    /// Their Venmo, as saved now (it may have been added after the split was sent).
-    private func venmo(_ person: SplitPerson) -> String? { service.friends.first { $0.id == person.id }?.venmo ?? person.venmo }
-
-    /// Opens Venmo with the friend, amount and an emoji note filled in. Free, but the app can't see it, so you mark it paid.
-    private func requestInVenmo(_ person: SplitPerson, _ share: SplitShare) {
-        let note = Venmo.note(title: current.title, emojis: current.emojis)
-        guard let app = Venmo.requestURL(recipient: venmo(person), amount: share.total, note: note) else { return }
-        openURL(app) { accepted in
-            if !accepted, let web = URL(string: "https://venmo.com/") { openURL(web) }
-        }
-        service.markRequested(split: current.id, person: person.id)
-    }
-}
-
-private struct StatusPill: View {
-    let status: String
-    let via: String?
-    var venmo = false
-
-    var body: some View {
-        let (label, icon, color): (String, String, Color) = switch status {
-        case "paid": ("Paid\(via.map { " · \($0)" } ?? "")", "checkmark.circle.fill", Theme.accent)
-        case "opened": ("Opened", "eye.fill", Color(red: 0.82, green: 0.55, blue: 0.2))
-        case "requested": ("Requested in Venmo", "paperplane.fill", SplitSheet.venmoBlue)
-        default: venmo ? ("Not asked yet", "clock", Theme.secondary) : ("Link ready", "link", Theme.secondary)
-        }
-        Label(label, systemImage: icon)
-            .font(.caption.weight(.semibold)).foregroundStyle(color)
-            .contentTransition(.symbolEffect(.replace))
-            .animation(.snappy, value: status)
+    private func paid(_ person: SplitPerson, via way: String) {
+        withAnimation(.spring) { service.markPaid(split: current.id, person: person.id, via: way) }
     }
 }
 
@@ -1058,10 +849,10 @@ struct TearingReceipt: View {
 
     private func pieceView(_ piece: Piece, first: Bool, last: Bool) -> some View {
         VStack(spacing: 5) {
-            Text(piece.initial).font(.system(size: 13, weight: .heavy))
+            Text(piece.initial).font(.system(size: 13, weight: .bold))
                 .frame(width: 28, height: 28).background(SplitPerson.fill(piece.colors), in: Circle()).foregroundStyle(.white)
             Text(piece.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
-            Text(money(piece.cents)).font(.system(.headline, design: .rounded).weight(.heavy)).monospacedDigit()
+            Text(money(piece.cents)).font(.system(.headline, design: .rounded).weight(.bold)).monospacedDigit()
                 .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.5)
                 .contentTransition(.numericText())
             Text(piece.emojis.prefix(4).joined()).font(.caption).lineLimit(1).frame(height: 16)
@@ -1075,6 +866,7 @@ struct TearingReceipt: View {
             }
             .shadow(color: .black.opacity(apart ? 0.12 : 0.05), radius: apart ? 8 : 3, y: apart ? 4 : 1)
         }
+        .environment(\.colorScheme, .light)
     }
 
     private func tear(delay: Double = 0) {

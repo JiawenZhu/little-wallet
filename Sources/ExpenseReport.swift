@@ -61,7 +61,7 @@ enum ReportColor: String, CaseIterable, Identifiable {
     var name: String { rawValue.capitalized }
     var accent: Color {
         switch self {
-        case .forest: return Theme.accent
+        case .forest: return Color(hex: "#2F5D46")
         case .ocean: return Color(hex: "#2F5E8C")
         case .plum: return Color(hex: "#6B3F6E")
         case .coral: return Color(hex: "#C4553A")
@@ -70,7 +70,7 @@ enum ReportColor: String, CaseIterable, Identifiable {
         }
     }
     /// The light tint behind bars.
-    var soft: Color { self == .forest ? Theme.softGreen : accent.opacity(0.16) }
+    var soft: Color { accent.opacity(0.16) }
 }
 
 /// How the PDF looks: its color, whether it carries the Little Wallet logo, and its own title and name.
@@ -266,7 +266,7 @@ struct ReportPDF {
             kCGPDFContextTitle: report.fileName, kCGPDFContextCreator: "Little Wallet",
         ] as CFDictionary) else { throw CocoaError(.fileWriteUnknown) }
         for page in pages() {
-            let renderer = ImageRenderer(content: page.frame(width: Self.size.width, height: Self.size.height))
+            let renderer = ImageRenderer(content: page.frame(width: Self.size.width, height: Self.size.height).environment(\.colorScheme, .light))
             renderer.render { _, draw in
                 context.beginPDFPage(nil)
                 draw(context)

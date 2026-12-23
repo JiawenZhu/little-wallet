@@ -103,8 +103,8 @@ extension WalletStore {
     }
 
     /// Starts a repeating payment. Anything already due (today, or a past start date) is added straight away.
-    @discardableResult
     /// `firstIsLogged` when the first payment was already saved by hand and linked to it.
+    @discardableResult
     func startRecurring(_ bill: Recurring, firstIsLogged: Bool = false, now: Date = .now) -> Recurring {
         var bill = bill
         bill.merchant = bill.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -123,7 +123,8 @@ extension WalletStore {
         if bill.every != old.every || bill.start != old.start {
             var logged = 0
             let last = transactions.filter { $0.recurringID == bill.id }.map(\.date).max()
-            if let last { while bill.every.date(logged, from: bill.start) <= last { logged += 1 } }
+            // Changes start with the next payment, so days already gone by aren't filled in.
+            if let last { while bill.every.date(logged, from: bill.start) <= max(last, now) { logged += 1 } }
             bill.logged = logged
         }
         recurring[index] = bill
@@ -134,6 +135,16 @@ extension WalletStore {
     /// Stops it coming back. Payments already added are kept.
     func stopRecurring(_ id: UUID) {
         recurring.removeAll { $0.id == id }
+        saveRecurring()
+    }
+
+    /// Pauses a bill, or brings it back from its next date. Dates that passed while it was paused are skipped.
+    func setPaused(_ paused: Bool, bill id: UUID, now: Date = .now) {
+        guard let index = recurring.firstIndex(where: { $0.id == id }) else { return }
+        var bill = recurring[index]
+        bill.paused = paused
+        if !paused { while bill.next <= now { bill.logged += 1 } }
+        recurring[index] = bill
         saveRecurring()
     }
 

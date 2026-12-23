@@ -91,7 +91,7 @@ enum AskIntent: Equatable, Hashable, Codable {
     case owed
     /// What one friend owes.
     case owedBy(String)
-    /// Something for Penny to do in PayPal, like "Remind everyone who hasn't paid". Planned, then confirmed.
+    /// Something for Penny to write, like "Remind everyone who hasn't paid". You send it yourself.
     case act(String)
 
     /// What it's about, for learning what someone cares about.
@@ -144,9 +144,9 @@ struct Insight: Equatable, Codable {
     var text: String
     var rows: [InsightRow] = []
     var followUps: [AskQuestion] = []
-    /// Something Penny offers to do in PayPal, shown as a card to check and confirm.
+    /// Messages Penny has written, shown as a card to open and send.
     var plan: PennyPlan? = nil
-    /// In a saved chat: what the card was. It can't be confirmed later, only asked for again.
+    /// In a saved chat: what the card was. It can't be sent later, only asked for again.
     var closedPlan: String? = nil
 
     private enum CodingKeys: String, CodingKey { case headline, text, rows, followUps, closedPlan }

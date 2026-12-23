@@ -57,13 +57,13 @@ final class CategoryTests: XCTestCase {
 
 final class PayMethodTests: XCTestCase {
     func testWaysToPayAreRecognisedByName() {
-        XCTAssertEqual(PayMethods.info(for: "venmo").name, "Venmo")
+        XCTAssertEqual(PayMethods.info(for: "zelle").name, "Zelle")
         XCTAssertFalse(PayMethods.info(for: "Cash").isCard)
         XCTAssertEqual(PayMethods.info(for: "Chase Sapphire").symbol, PayMethods.info(for: "Credit card").symbol)
         XCTAssertEqual(PayMethods.info(for: "Chase Sapphire").name, "Chase Sapphire")
         XCTAssertEqual(PayMethods.info(for: "Wells Fargo Debit").hex, PayMethods.info(for: "Debit card").hex)
         PayMethods.remember("Grandma's envelope", as: "Cash")
         XCTAssertFalse(PayMethods.info(for: "Grandma's envelope").isCard)
-        XCTAssertGreaterThanOrEqual(PayMethods.all.count, 35)
+        XCTAssertGreaterThanOrEqual(PayMethods.all.count, 32)
     }
 }

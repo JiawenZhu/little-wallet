@@ -4,6 +4,8 @@ import SwiftUI
 /// Penny cheering you on, and a celebration when the first tap arrives.
 struct TapSetupSheet: View {
     @ObservedObject var store: WalletStore
+    /// Opened inside Settings, which brings its own navigation bar.
+    var pushed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -39,7 +41,19 @@ struct TapSetupSheet: View {
     private var working: Bool { store.lastTapAt != nil }
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if pushed { content } else {
+                NavigationStack { content.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
+            }
+        }
+        .tint(Theme.accent)
+        .task { notificationsOn = await TapNotifier.isAllowed }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { notificationsOn = await TapNotifier.isAllowed } }
+        }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(spacing: 18) {
                     hero
@@ -70,20 +84,13 @@ struct TapSetupSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text("Track Apple Pay").font(.headline) }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-        }
-        .tint(Theme.accent)
-        .task { notificationsOn = await TapNotifier.isAllowed }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { notificationsOn = await TapNotifier.isAllowed } }
-        }
     }
 
     private var backdrop: some View {
         ZStack(alignment: .top) {
             Theme.background
-            RadialGradient(colors: [Color(hex: working ? "#CFE3C8" : "#F6D9C4").opacity(0.9), Theme.background.opacity(0)],
+            RadialGradient(colors: [(working ? Theme.softGreen : Theme.softCoral), Theme.background.opacity(0)],
                            center: .top, startRadius: 10, endRadius: 380).frame(height: 460)
         }
         .ignoresSafeArea()
@@ -100,7 +107,7 @@ struct TapSetupSheet: View {
                     .offset(y: reduceMotion ? 0 : sin(t * 1.6) * 4)
             }
             Text(working ? "You're all set!" : "Let's catch every tap")
-                .font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
+                .font(.system(size: 28, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
             Text(working
                  ? "Your Apple Pay taps land here by themselves. Last one \(store.lastTapAt!.formatted(.relative(presentation: .named)))."
                  : "Two minutes in Shortcuts, once. After that, every Apple Pay tap saves itself here.")
@@ -137,12 +144,12 @@ struct TapSetupSheet: View {
     private func oneTap(_ link: URL) -> some View {
         VStack(spacing: 12) {
             Text(working ? "New iPhone, or removed the shortcut?" : "Set up in one tap")
-                .font(.system(.title3, design: .rounded).weight(.heavy)).foregroundStyle(.white)
+                .font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(.white)
             Text(working ? "Add Little Wallet's tap shortcut again."
                          : "Shortcuts opens with Little Wallet's tap shortcut ready. Tap Add Shortcut.")
                 .font(.subheadline).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center)
             Button { openURL(link) } label: {
-                Label("Add the shortcut", systemImage: "plus.circle.fill").font(.headline).foregroundStyle(Theme.accent)
+                Label("Add the shortcut", systemImage: "plus.circle.fill").font(.headline).foregroundStyle(Color(hex: "#2F5D46"))
                     .frame(maxWidth: .infinity).frame(height: 52)
                     .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
@@ -160,9 +167,9 @@ struct TapSetupSheet: View {
             .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .padding(18)
-        .background(LinearGradient(colors: [Theme.accent, Color(hex: "#5E8B4A")], startPoint: .topLeading, endPoint: .bottomTrailing),
+        .background(Theme.hero,
                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: Theme.accent.opacity(0.3), radius: 12, y: 6)
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
     }
 
     // MARK: - Checklist
@@ -175,7 +182,7 @@ struct TapSetupSheet: View {
             Button { openURL(URL(string: "shortcuts://")!) } label: {
                 Label("Open Shortcuts", systemImage: "arrow.up.forward.app").font(.headline).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 54)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .shadow(color: Theme.accent.opacity(0.25), radius: 8, y: 4)
             }
             .buttonStyle(.plain).padding(.top, 4)
@@ -189,10 +196,10 @@ struct TapSetupSheet: View {
             HStack(spacing: 12) {
                 Button { toggle(index) } label: {
                     ZStack {
-                        Circle().fill(isDone ? Theme.accent : Theme.card)
+                        Circle().fill(isDone ? Theme.fill : Theme.card)
                         Circle().strokeBorder(isDone ? Theme.accent : Theme.line, lineWidth: 2)
                         if isDone {
-                            Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundStyle(.white)
+                            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                                 .transition(.scale.combined(with: .opacity))
                         } else {
                             Text("\(index + 1)").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.secondary)
@@ -251,10 +258,10 @@ struct TapSetupSheet: View {
     private var notificationsRow: some View {
         HStack(spacing: 12) {
             Image(systemName: "bell.badge.fill").font(.system(size: 18)).foregroundStyle(Color(hex: "#E8875A"))
-                .frame(width: 40, height: 40).background(Color(hex: "#FBE7DA"), in: Circle())
+                .frame(width: 40, height: 40).background(Theme.softCoral, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text("Tell me when a tap is saved").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("“$13.00 at Trader Joe's — saved”").font(.caption).foregroundStyle(Theme.secondary)
+                Text("Show what I spent after each tap").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("“You spent $13.00 at Trader Joe's”").font(.caption).foregroundStyle(Theme.secondary)
             }
             Spacer()
             if notificationsOn {
@@ -266,7 +273,7 @@ struct TapSetupSheet: View {
                         else if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                     }
                 }
-                .font(.subheadline.weight(.bold)).buttonStyle(.borderedProminent).tint(Theme.accent)
+                .font(.subheadline.weight(.bold)).buttonStyle(.borderedProminent).tint(Theme.fill)
             }
         }
         .padding(14)
@@ -355,7 +362,7 @@ private struct AutomationGuideShot: View {
 
     private func badge(_ number: Int, _ text: String) -> some View {
         HStack(spacing: 5) {
-            Text("\(number)").font(.caption.weight(.heavy)).foregroundStyle(Color(hex: "#E8875A"))
+            Text("\(number)").font(.caption.weight(.bold)).foregroundStyle(Color(hex: "#E8875A"))
                 .frame(width: 18, height: 18).background(.white, in: Circle())
             Text(text).font(.caption.weight(.bold)).foregroundStyle(.white)
         }
