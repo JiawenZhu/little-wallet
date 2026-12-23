@@ -60,7 +60,7 @@ xcodegen generate                                            # after adding, ren
 
 - Use these scripts rather than plain `xcodebuild test`, which can hang for ten minutes after the tests finish. An older Xcode builds but never starts the tests; the scripts choose the newest one.
 - Give one simulator to one `xcodebuild` at a time.
-- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again.
+- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again, `-demo-ask cash|message|reminder` on a split page (opens Ask), with `-demo-ask-open` to press its button.
 - Notifications must be allowed in that simulator for the tap banner to show.
 - Tests that depend on the date take a date. Never write one that passes only this month.
 
@@ -75,7 +75,7 @@ xcodegen generate                                            # after adding, ren
 | Activity | `ActivityView` (`PaymentFilter`) |
 | Adding | `AddPaymentSheet`, `VoiceAddSheet`, `VoiceAgent`, `VoiceListener`, `VoiceMotion`, `ReceiptScanSheet`, `ReceiptReader`, `ReceiptVault` |
 | Bills that repeat | `Recurring`, `SettingsSheet` (`RepeatingSheet`) |
-| Friends and splits | `SplitSheet`, `SplitService`, `FriendsView`, `FriendPicker`, `MessagesRequest` |
+| Friends and splits | `SplitSheet`, `SplitService`, `FriendsView`, `FriendPicker`, `GetPaidSheet` (Apple Cash, message, reminder), `MessagesRequest` |
 | Penny | `AskView`, `AskAgent`, `Insights` (answers), `PennyActions` (messages), `PennyMemory` |
 | Categories, cards, reports | `Categories`, `CategoriesSheet`, `PayMethods`, `ReportSheet`, `ExpenseReport` |
 | Look | `Theme` (`AppStyle`, `Palette`), `StylePicker` |
@@ -120,7 +120,8 @@ Highest first. Each item says how to know it's done.
 - [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`. Done when each is readable and at least 44 points tall.
 
 ### Improve
-- [ ] **Apple Cash and Apple's Split Bill** *(owner chooses the step)*. The owner asked for this on 2026-12-23. The iOS 27.1 SDK has no public way for an app to open Split Bill or fill in an Apple Cash request. What could be done: (a) a button that copies the exact share and opens the friend's chat, where the person taps +, Apple Cash, Request; (b) sharing the kept receipt photo, so it can be used in Apple's Split Bill; (c) FinanceKit, to notice Apple Cash that arrived, which needs Apple's approval and an organization account. Apple Cash isn't in the simulator, so (a) and (b) need a look on the owner's phone.
+- [ ] **One-tap Apple Cash request** *(owner tests first)*. The owner wants Ask to open Apple's own request with the friend and amount filled in, with no copying. Apple's Split Bill action (`AppleCashBillSplitIntent`) is not open to other apps. The Shortcuts action Request Payment is: it takes an amount and a contact, and in the iOS 27.0 simulator files Apple's `PassKitIntentsExtension` handles it. Plan: a shortcut the person adds once, started by the app with `shortcuts://x-callback-url/run-shortcut`. First the owner checks on the phone that the action offers Apple Cash and opens the request. Done when Ask opens a filled-in request on a real phone; the steps in `GetPaidSheet` stay for people without the shortcut.
+- [ ] **Penny's requests** open a plain message. Done when they use `GetPaidSheet` too, so Apple Cash is offered everywhere.
 - [ ] **Living themes on a real phone**: on an iPhone 17 Pro Max, 8 seconds of Home ran at about 60 frames a second. Still to do: measure battery and heat over ten minutes on Home in Aquarium and Night Market, and on the oldest supported iPhone available. Done when numbers are in the changelog.
 - [ ] **When taps stop arriving**, say so. Settings shows the last tap; Home should suggest checking the automation after an unusually long gap for that person, without nagging.
 - [ ] **Monthly budget**: one number, shown against the pace line, off until set. Penny can answer "am I on track?".
@@ -150,6 +151,7 @@ Try it empty, with one payment, with many, with long names, with a $0 tap, in da
 
 Newest first, one line each: date, what changed, tests, commit.
 
+- 2026-12-23: One Ask page for Apple Cash, a message or a friendly reminder. 116 tests passed.
 - 2026-12-23: After an edit changes a split payment's amount, the app says so and splits it again, keeping what friends paid. 112 tests passed.
 - 2026-12-23: Double-tap feeds the fish or releases a wish lantern. 105 tests passed.
 - 2026-12-23: Aquarium and Night Market themes with a picker in Settings; 11 review bugs fixed. 104 tests passed.

@@ -660,14 +660,8 @@ struct SentSplitView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @State private var shown = false
-    @State private var composing: Asking?
+    @State private var asking: MoneyRequest?
     @State private var confirmingDelete = false
-
-    private struct Asking: Identifiable {
-        let person: SplitPerson
-        let draft: MessageDraft
-        var id: UUID { draft.id }
-    }
 
     private var current: SentSplit { service.splits.first { $0.id == split.id } ?? split }
     private var friends: [SplitPerson] { current.people.filter { !$0.isMe && current.shares[$0.id] != nil } }
@@ -704,9 +698,15 @@ struct SentSplitView: View {
         }
         .onAppear { withAnimation { shown = true } }
         .sensoryFeedback(.success, trigger: current.paidCount)
-        .sheet(item: $composing) { asking in
-            MessageComposer(draft: asking.draft) { service.markRequested(split: current.id, person: asking.person.id) }
+        .sheet(item: $asking) { GetPaidSheet(request: $0) }
+        #if DEBUG
+        // `-demo-ask cash` asks the last friend who owes.
+        .task {
+            guard UserDefaults.standard.string(forKey: "demo-ask") != nil else { return }
+            try? await Task.sleep(for: .seconds(1))
+            if let person = friends.last(where: { (current.shares[$0.id]?.owedCents ?? 0) > 0 }) { ask(person) }
         }
+        #endif
         .confirmationDialog("Delete this split?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete split", role: .destructive) {
                 service.delete(current.id)
@@ -717,16 +717,8 @@ struct SentSplitView: View {
         }
     }
 
-    /// Opens Messages to this friend with what they owe and the receipt picture.
-    private func ask(_ person: SplitPerson, _ share: SplitShare) {
-        let amount = String(format: "%d.%02d", share.owedCents / 100, share.owedCents % 100)
-        let me = UserDefaults.standard.string(forKey: "split-my-name")
-        let card = SplitRequestCard(title: current.title, emojis: current.emojis, date: current.createdAt,
-                                    amount: amount, friend: person.name, from: me)
-        composing = Asking(person: person, draft: MessageDraft(
-            recipients: service.contact(for: person).map { [$0] } ?? [],
-            body: MoneyMessage.share(friend: person.name, from: me, title: current.title, emojis: current.emojis, amount: amount),
-            image: card.png()))
+    private func ask(_ person: SplitPerson) {
+        asking = MoneyRequest(person: person, contact: service.contact(for: person), splits: [current])
     }
 
     /// The amount was edited after splitting: says so, and offers to share out the new one.
@@ -806,14 +798,14 @@ struct SentSplitView: View {
                 // Side by side, or one above the other at the largest text sizes, so neither is cut off.
                 let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                 row {
-                    Button { ask(person, share) } label: {
-                        Label(share.status == "requested" ? "Ask again" : "Ask in Messages", systemImage: "message.fill")
+                    Button { ask(person) } label: {
+                        Label(share.status == "requested" ? "Remind" : "Ask for \(money(share.owedCents))", systemImage: share.status == "requested" ? "bell.fill" : "paperplane.fill")
                             .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity).frame(height: 44)
                             .background(Theme.fill, in: Capsule()).foregroundStyle(.white)
                     }
                     .buttonStyle(PressableStyle())
-                    .accessibilityHint("Writes a message to \(person.name) for you to send")
+                    .accessibilityHint("Apple Cash, a message or a reminder to \(person.name)")
                     .accessibilityIdentifier("split-ask-\(person.name)")
                     Menu {
                         ForEach(["Apple Cash", "Cash", "Bank transfer"], id: \.self) { way in

@@ -44,7 +44,7 @@ Suggested entry:
 ## Current state — 2026-12-23
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 112 tests passed on the iPhone 17 simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 116 tests passed on the iPhone 17 simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,14 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-23 — Claude Code — One Ask page: Apple Cash, message or reminder
+- Changed: `GetPaidSheet` replaces Ask in Messages on a split and Remind in Friends. It shows the amount and what it's for, then three ways to ask: an Apple Cash request, a message with a picture of the split, or a friendly reminder, each with a preview. A new share starts on Apple Cash; one already asked for starts on Reminder.
+- Apple Cash opens the friend's chat and lists the taps. The app can't fill in the request, so on return it asks whether the person asked. Only shown when the region is the United States.
+- Owner's decisions: Apple Cash is the only payment the app suggests, and no copy and paste. Messages no longer say "or however is easiest". Marking a share paid in cash or by bank transfer still works.
+- Verified: `scripts/test.sh`, 116 tests passed on the iPhone 17 simulator, 4 of them new. Screenshots in light, dark, Night Market and `accessibility-large`. Opening Messages and coming back worked in the simulator, started by debug launch arguments.
+- Not done / caveats: the simulator has no Apple Cash, so nothing about a real request was tested, and nobody tapped through by hand. Not checked on iPad or in Aquarium. Penny still opens a plain message. A one-tap request through Shortcuts looks possible; see AGENTS.md, section 6.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-23 — Claude Code — Splitting again after the amount changes
 - Changed: editing the amount of a payment that was split now shows a notice on the payment, on the split and in Friends, with a button to split the new amount. The same people are already picked.

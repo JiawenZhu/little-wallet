@@ -19,6 +19,7 @@
 		1FD8064D3D21ACE47BAB338B /* SceneMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CC3396125D6F8550C0FBD41 /* SceneMotion.swift */; };
 		25F7A8DF7575E78D21E17426 /* PennyMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A561CD9CDD80B731084759EE /* PennyMemory.swift */; };
 		2B2CCC26333C38FB67B41E65 /* StylePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0862DAF597314246D9EB5D72 /* StylePicker.swift */; };
+		2C3C96ACD31371D826BACC8D /* GetPaidSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C8D6B3970A45A85FE34E55A /* GetPaidSheet.swift */; };
 		32E7F9CBDCA13E1386FD4B5C /* Categories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81577FB68C64E0AA0AAFBA16 /* Categories.swift */; };
 		33DD901EFBF7491069F47AA5 /* Wallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B06E9B3B526FE77EFE20AFF /* Wallet.swift */; };
 		36A721471651F09B4DD1C468 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D83D30917F2477599B528510 /* RootView.swift */; };
@@ -31,6 +32,7 @@
 		51AFC881CD90E8C0CC0425EB /* LivingScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92336BB749B86806AA8D622D /* LivingScene.swift */; };
 		5275FC3DB371D81EA231D5FA /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05348444BF67E79A56C50A42 /* AskView.swift */; };
 		5765D6A93DEB3A4295ECB50F /* OverviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E25B1DB08C2AC1EDF7811D /* OverviewTests.swift */; };
+		582DDA84666284D6E0575CFB /* GetPaidTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9E1138673C8F86EF1F95405 /* GetPaidTests.swift */; };
 		58DBBB17B446C863CF3749BD /* CategoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABA79BEF7398A06C6440ADAA /* CategoryTests.swift */; };
 		591F7863F960A6E3EAEA1107 /* MonthPace.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6BE380BCF71B50937D53A9F /* MonthPace.swift */; };
 		5ED17F336BAFBBA7E8648E14 /* VoiceListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = A940A9649CC1F45D0669B1B8 /* VoiceListener.swift */; };
@@ -114,6 +116,7 @@
 		95D0683F1C68D03AEEA30490 /* PennyActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PennyActions.swift; sourceTree = "<group>"; };
 		9801CF8FCB138EDF87F2A412 /* UpgradeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeTests.swift; sourceTree = "<group>"; };
 		99828F5A24DA9F118286956D /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		9C8D6B3970A45A85FE34E55A /* GetPaidSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetPaidSheet.swift; sourceTree = "<group>"; };
 		A10427ED38DDA9D4CC11AC35 /* VoiceParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceParserTests.swift; sourceTree = "<group>"; };
 		A43E26128DEBE851820F9560 /* PaymentDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentDetailSheet.swift; sourceTree = "<group>"; };
 		A561CD9CDD80B731084759EE /* PennyMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PennyMemory.swift; sourceTree = "<group>"; };
@@ -130,6 +133,7 @@
 		D5F2AD74B076E606E4D8F1D1 /* ReceiptScanSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiptScanSheet.swift; sourceTree = "<group>"; };
 		D83D30917F2477599B528510 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		DA508F272E9A010BBC5EC338 /* SplitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitService.swift; sourceTree = "<group>"; };
+		E9E1138673C8F86EF1F95405 /* GetPaidTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetPaidTests.swift; sourceTree = "<group>"; };
 		EA3D9C1E545FF97DE36E26A8 /* AddPaymentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddPaymentSheet.swift; sourceTree = "<group>"; };
 		EC03CE8E23A8143B235DA42C /* ChangedSplitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangedSplitTests.swift; sourceTree = "<group>"; };
 		EF730573B18B376042BCB926 /* PaymentIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentIntents.swift; sourceTree = "<group>"; };
@@ -154,6 +158,7 @@
 				FB48A0B63FD00DE303E7663A /* ExpenseReport.swift */,
 				F62F6962A752F26B1C1B7C05 /* FriendPicker.swift */,
 				6A77BF60709E426394B0F5C3 /* FriendsView.swift */,
+				9C8D6B3970A45A85FE34E55A /* GetPaidSheet.swift */,
 				AF927EF4B727EFDDD184A75A /* HomeView.swift */,
 				1E039B08880F615BB99F8299 /* Info.plist */,
 				765DFBB34DF6CBE31424562E /* Insights.swift */,
@@ -206,6 +211,7 @@
 				88C2D49D0E02C094147851F4 /* AskTests.swift */,
 				ABA79BEF7398A06C6440ADAA /* CategoryTests.swift */,
 				EC03CE8E23A8143B235DA42C /* ChangedSplitTests.swift */,
+				E9E1138673C8F86EF1F95405 /* GetPaidTests.swift */,
 				22E25B1DB08C2AC1EDF7811D /* OverviewTests.swift */,
 				3662C208D8F0254B6C72ADFF /* PennyActionTests.swift */,
 				64B299A72B32D784FB4A5755 /* PennyMemoryTests.swift */,
@@ -327,6 +333,7 @@
 				D0D6159D24466EEA67489C92 /* AskTests.swift in Sources */,
 				58DBBB17B446C863CF3749BD /* CategoryTests.swift in Sources */,
 				EEFE5D3F46E7290B73E4A219 /* ChangedSplitTests.swift in Sources */,
+				582DDA84666284D6E0575CFB /* GetPaidTests.swift in Sources */,
 				5765D6A93DEB3A4295ECB50F /* OverviewTests.swift in Sources */,
 				F9935699C669E75601CDB774 /* PennyActionTests.swift in Sources */,
 				0A367EF08E2658876E029655 /* PennyMemoryTests.swift in Sources */,
@@ -355,6 +362,7 @@
 				DC654B769AC0299CF3201622 /* ExpenseReport.swift in Sources */,
 				9842BEDE9D8B867656D910A4 /* FriendPicker.swift in Sources */,
 				45C19E0D1E5653A0254F9BFE /* FriendsView.swift in Sources */,
+				2C3C96ACD31371D826BACC8D /* GetPaidSheet.swift in Sources */,
 				1DE5152F59D70C2822FD4403 /* HomeView.swift in Sources */,
 				82B6D43862855B6C64B4DDC4 /* Insights.swift in Sources */,
 				B3F29CBC2FD9B93C7F1DF1BF /* LittleWalletApp.swift in Sources */,

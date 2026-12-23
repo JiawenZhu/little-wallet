@@ -1,0 +1,244 @@
+import SwiftUI
+
+/// Money a friend owes, ready to ask for: one split, or everything they owe across several.
+struct MoneyRequest: Identifiable {
+    var id: String { person.id }
+    let person: SplitPerson
+    /// Their phone or email. Without one, Messages opens and the person picks the chat.
+    let contact: String?
+    let cents: Int
+    /// The splits this covers, marked as asked once it's sent.
+    let splits: [SentSplit]
+    /// Already asked for all of it, so a reminder comes first.
+    var asked: Bool { !splits.isEmpty && splits.allSatisfy { ["requested", "opened"].contains($0.shares[person.id]?.status) } }
+
+    init(person: SplitPerson, contact: String?, splits: [SentSplit]) {
+        self.person = person
+        self.contact = contact
+        self.splits = splits.filter { ($0.shares[person.id]?.owedCents ?? 0) > 0 }
+        cents = self.splits.reduce(0) { $0 + ($1.shares[person.id]?.owedCents ?? 0) }
+    }
+
+    /// "9.22": what goes after the dollar sign.
+    var amount: String { String(format: "%d.%02d", cents / 100, cents % 100) }
+
+    /// "Trader Joe's and Dinner"
+    var what: String {
+        let titles = splits.reduce(into: [String]()) { if !$0.contains($1.title) { $0.append($1.title) } }
+        return ListFormatter.localizedString(byJoining: Array(titles.prefix(2)) + (titles.count > 2 ? ["\(titles.count - 2) more"] : []))
+    }
+
+    /// Opens the chat with this friend.
+    var chat: URL {
+        let to = (contact ?? "").addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "+@.-_"))) ?? ""
+        return URL(string: "sms:" + to) ?? URL(string: "sms:")!
+    }
+
+    func words(_ way: Way, from me: String?) -> String {
+        if way == .reminder { return MoneyMessage.reminder(friend: person.name, owed: cents, splits: splits.map { ($0.title, $0.createdAt) }) }
+        if splits.count == 1 { return MoneyMessage.share(friend: person.name, from: me, title: splits[0].title, emojis: splits[0].emojis, amount: amount) }
+        return MoneyMessage.ask(friend: person.name, cents: cents, reason: what)
+    }
+
+    enum Way: String, CaseIterable {
+        case cash, message, reminder
+
+        var title: String { self == .cash ? "Apple Cash" : rawValue.capitalized }
+        var icon: String { self == .cash ? "dollarsign.circle.fill" : self == .message ? "message.fill" : "bell.fill" }
+
+        /// Apple Cash works in the United States only.
+        static func offered(in locale: Locale = .current) -> [Way] { locale.region?.identifier == "US" ? allCases : [.message, .reminder] }
+    }
+
+    func firstWay(of ways: [Way]) -> Way { asked ? .reminder : ways.first ?? .message }
+}
+
+/// Asking a friend for money, three ways: an Apple Cash request, a message with the split, or a friendly reminder.
+/// iOS has no way for an app to fill in an Apple Cash request, so that one opens the chat and says what
+/// to tap. Nothing is sent from here: the person sends it in Messages.
+struct GetPaidSheet: View {
+    let request: MoneyRequest
+    @ObservedObject private var service = SplitService.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("split-my-name") private var myName = ""
+    @State private var way: MoneyRequest.Way
+    @State private var opened = false
+    @State private var failed = false
+    @State private var composing: MessageDraft?
+    @State private var picture: UIImage?
+    private let ways = MoneyRequest.Way.offered()
+
+    init(request: MoneyRequest) {
+        self.request = request
+        _way = State(initialValue: request.firstWay(of: MoneyRequest.Way.offered()))
+    }
+
+    private var first: String { MoneyMessage.firstName(request.person.name) }
+    private var words: String { request.words(way, from: myName) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    hero
+                    if opened {
+                        VStack(spacing: 6) {
+                            Text("Did you ask \(first) for \(money(request.cents))?")
+                                .font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(Theme.ink)
+                            Text("When \(first) pays, tap Paid on the split.")
+                                .font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                        .multilineTextAlignment(.center).padding(.top, 8)
+                    } else {
+                        picker
+                        if way == .cash { steps } else { preview }
+                    }
+                }
+                .padding(16)
+                .readableWidth()
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom) { actions }
+            .navigationTitle("Ask \(first)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+        .tint(Theme.accent)
+        .sensoryFeedback(.selection, trigger: way)
+        .sheet(item: $composing) { draft in MessageComposer(draft: draft) { asked() } }
+        .onAppear { picture = card() }
+        #if DEBUG
+        // `-demo-ask message` picks a way; `-demo-ask-open` presses its button.
+        .task {
+            if let wanted = UserDefaults.standard.string(forKey: "demo-ask").flatMap(MoneyRequest.Way.init) { way = wanted }
+            guard ProcessInfo.processInfo.arguments.contains("-demo-ask-open") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            open()
+        }
+        #endif
+    }
+
+    private var hero: some View {
+        VStack(spacing: 8) {
+            PersonAvatar(name: request.person.name, colorIndex: request.person.colorIndex, size: 56)
+                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2))
+            Text(money(request.cents)).font(Theme.number(48)).monospacedDigit().foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text("\(request.person.name) · \(request.what)")
+                .font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 22).padding(.horizontal, 16)
+        .background(Theme.hero, in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var picker: some View {
+        let big = typeSize.isAccessibilitySize
+        let row = big ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+        return row {
+            ForEach(ways, id: \.self) { option in
+                let on = way == option
+                Button { withAnimation(.snappy) { way = option } } label: {
+                    (big ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 5))) {
+                        Image(systemName: option.icon).font(.system(size: 18, weight: .semibold)).accessibilityHidden(true)
+                        Text(option.title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(on ? .white : Theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .background(on ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("ask-way-\(option.rawValue)")
+            }
+        }
+        .padding(4)
+        .cardSurface(20)
+    }
+
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            step(1, request.contact == nil ? "In Messages, pick your chat with \(first)." : "Your chat with \(first) opens in Messages.")
+            step(2, "Tap + and choose Apple Cash.")
+            step(3, "Enter \(money(request.cents)), tap Request, then send it.")
+            Divider()
+            Text("You and \(first) both need Apple Cash.")
+                .font(.footnote).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18).cardSurface(22)
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).monospacedDigit()
+                .frame(minWidth: 28, minHeight: 28).background(Theme.softGreen, in: Circle())
+            Text(text).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What the friend will see, before anything is opened.
+    private var preview: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            if way == .message, let picture {
+                Image(uiImage: picture).resizable().scaledToFit().frame(width: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .accessibilityLabel("A picture of the split")
+            }
+            Text(words).font(.body).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 15).padding(.vertical, 11)
+                .background(Theme.fill, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6,
+                                                                  topTrailingRadius: 20, style: .continuous))
+                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 36)
+            Text("You can change it before sending.").font(.footnote).foregroundStyle(Theme.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var actions: some View {
+        VStack(spacing: 8) {
+            if opened {
+                Button("Yes, I asked", action: asked).buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("ask-done")
+                Button("Not yet") { withAnimation(.snappy) { opened = false } }
+                    .font(.headline).foregroundStyle(Theme.accent).buttonStyle(PressableStyle()).frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityIdentifier("ask-not-yet")
+            } else {
+                if failed {
+                    Text("Messages didn't open. Open it yourself and follow the steps.")
+                        .font(.footnote).foregroundStyle(Theme.coral).multilineTextAlignment(.center)
+                }
+                Button(action: open) { Label("Open Messages", systemImage: "message.fill") }
+                    .buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("ask-open")
+            }
+        }
+        .readableWidth()
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
+        .background(.ultraThinMaterial)
+    }
+
+    private func card() -> UIImage? {
+        guard request.splits.count == 1 else { return nil }
+        let split = request.splits[0]
+        return SplitRequestCard(title: split.title, emojis: split.emojis, date: split.createdAt, amount: request.amount,
+                                friend: request.person.name, from: myName).png().flatMap(UIImage.init(data:))
+    }
+
+    private func open() {
+        guard way == .cash else {
+            composing = MessageDraft(recipients: request.contact.map { [$0] } ?? [], body: words, image: way == .message ? picture?.pngData() : nil)
+            return
+        }
+        UIApplication.shared.open(request.chat) { worked in
+            // The question is waiting here when they come back from Messages: the app can't see whether they asked.
+            withAnimation(.snappy) { failed = !worked; opened = worked }
+        }
+    }
+
+    private func asked() {
+        for split in request.splits { service.markRequested(split: split.id, person: request.person.id) }
+        dismiss()
+    }
+}

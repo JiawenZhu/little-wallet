@@ -39,16 +39,11 @@ struct FriendsView: View {
     @ObservedObject private var service = SplitService.shared
     @EnvironmentObject private var router: AppRouter
     @State private var opened: SentSplit?
-    @State private var reminding: Reminder?
+    @State private var asking: MoneyRequest?
     @State private var grown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
-
-    private struct Reminder: Identifiable {
-        let line: PennyPlan.Line
-        var id: UUID { line.id }
-    }
 
     private var splits: [SentSplit] { service.splits.sorted { $0.createdAt > $1.createdAt } }
     private var balances: [SettleBalance] { SettleBalance.from(service.splits) }
@@ -80,7 +75,7 @@ struct FriendsView: View {
         #if DEBUG
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-open-friendsplit") { opened = splits.first } }
         #endif
-        .onChange(of: opened != nil || reminding != nil) { _, up in router.covered = up }
+        .onChange(of: opened != nil || asking != nil) { _, up in router.covered = up }
         .sheet(item: $opened) { split in
             // With its payment still here, a split can be done again from its own page.
             if let tx = SplitService.payment(for: split, in: store.transactions) {
@@ -96,15 +91,12 @@ struct FriendsView: View {
                 .tint(Theme.accent)
             }
         }
-        .sheet(item: $reminding) { item in
-            MessageComposer(draft: MessageDraft(recipients: item.line.to.map { [$0] } ?? [], body: item.line.message)) {
-                for split in item.line.splitIDs { service.markRequested(split: split, person: item.line.personID ?? "") }
-            }
-        }
+        .sheet(item: $asking) { GetPaidSheet(request: $0) }
     }
 
-    private func remind(_ balance: SettleBalance) {
-        if let line = PennyPlanner.unpaid(service, only: [balance.id], about: "").first { reminding = Reminder(line: line) }
+    /// Everything this friend owes, across every split.
+    private func request(_ balance: SettleBalance) -> MoneyRequest {
+        MoneyRequest(person: balance.person, contact: service.contact(for: balance.person), splits: splits)
     }
 
     private func markAllPaid(_ balance: SettleBalance, via: String) {
@@ -179,12 +171,12 @@ struct FriendsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if balance.owed > 0 {
                 HStack(spacing: 8) {
-                Button { remind(balance) } label: {
-                    Text("Remind").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                Button { asking = request(balance) } label: {
+                    Text(request(balance).asked ? "Remind" : "Ask").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                         .padding(.horizontal, 14).frame(height: 36).background(Theme.softGreen, in: Capsule())
                 }
                 .buttonStyle(PressableStyle())
-                .accessibilityLabel("Remind \(balance.person.name) in Messages")
+                .accessibilityLabel("Ask \(balance.person.name) for \(money(balance.owed))")
                 .accessibilityIdentifier("settle-remind-\(balance.person.name)")
                 Menu {
                     Button("Paid with Apple Cash", systemImage: "apple.logo") { markAllPaid(balance, via: "Apple Cash") }

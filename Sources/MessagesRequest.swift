@@ -5,17 +5,20 @@ import MessageUI
 enum MoneyMessage {
     static func firstName(_ name: String) -> String { name.split(separator: " ").first.map(String.init) ?? name }
 
+    /// Apple Cash is the one way to pay the app suggests, where it exists.
+    private static var how: String { MoneyRequest.Way.offered().contains(.cash) ? " You can pay with Apple Cash right here in Messages." : "" }
+
     /// One friend's share of one bill.
     static func share(friend: String, from me: String?, title: String, emojis: String?, amount: String) -> String {
         let picture = (emojis ?? "").isEmpty ? "" : emojis! + " "
-        var text = "Hi \(firstName(friend))! Your share of \(picture)\(title) is $\(amount). You can send it with Apple Cash right here, or however is easiest."
+        var text = "Hi \(firstName(friend))! Your share of \(picture)\(title) is $\(amount).\(how)"
         if let me, !me.isEmpty { text += " Thanks! \(me)" } else { text += " Thanks!" }
         return text
     }
 
     /// Money for something that wasn't split in the app.
     static func ask(friend: String, cents: Int, reason: String?) -> String {
-        "Hi \(firstName(friend))! Could you send me \(money(cents))\(reason.map { " for \($0)" } ?? "")? Apple Cash works, or however is easiest. Thanks!"
+        "Hi \(firstName(friend))! Could you send me \(money(cents))\(reason.map { " for \($0)" } ?? "")?\(how) Thanks!"
     }
 
     /// A friendly nudge covering everything a friend still owes.
@@ -30,7 +33,7 @@ enum MoneyMessage {
         var what = groups.prefix(3).map { "\($0.title) (\($0.day)\($0.count > 1 ? ", \($0.count) splits" : ""))" }
         if groups.count > 3 { what.append("\(groups.count - 3) more") }
         let list = what.isEmpty ? "" : " for " + ListFormatter.localizedString(byJoining: what)
-        return "Hi \(firstName(friend))! A friendly nudge: you still owe me \(money(owed))\(list). You can send it with Apple Cash right here, or however is easiest. Thanks!"
+        return "Hi \(firstName(friend))! A friendly nudge: you still owe me \(money(owed))\(list).\(how) Thanks!"
     }
 }
 
