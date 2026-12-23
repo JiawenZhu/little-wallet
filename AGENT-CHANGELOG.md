@@ -97,9 +97,15 @@ None recorded. Add an entry before substantial work and remove or update it when
 
 Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list. Finished earlier: build 12 selected for version 1.0; the App Store Connect icon mismatch explained (Apple refreshes it after approval); internal and public TestFlight groups created (`https://testflight.apple.com/join/UnAQWW3t`).
 
-Safe install on the owner's phone, which has a separate Little Fridge app on the legacy id: build with `PRODUCT_BUNDLE_IDENTIFIER=com.jiawenzhu.littlewallet`, then install that build with `xcrun devicectl device install app`.
+Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-23 — Claude Code — Installed on the owner's phone
+- Changed: updated Little Wallet in place on the iPhone 17 Pro Max with a Debug build of `f66aa1c`, at the owner's request.
+- Verified: it opened, and every saved list matched the backup taken before.
+- Not done / caveats: no real tap yet. It still says 1.0 (12), the same as the TestFlight build.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-23 — Claude Code — PayPal and Venmo removed, app redesigned, taps show the amount
 - Changed:

@@ -11,7 +11,7 @@ This file says **how to work** and **what to do next**. [AGENT-CHANGELOG.md](AGE
 3. **Never lose a person's payments.** Saved data must keep opening. Don't rename a saved key or a coded field without a fallback and a test in `UpgradeTests`.
 4. **Say only what you verified.** Keep simulator, real device, TestFlight and App Store results apart. Demo data isn't proof of a real Apple Pay tap.
 5. **PayPal and Venmo were removed on 2026-12-23 at the owner's request.** Don't bring them back, or any server, unless the owner asks. The old version is the git tag `paypal-hackathon`.
-6. **The bundle id is `com.jiawenzhu.littlefridge`** (a leftover). Don't change it or the signing. Installing it on the owner's phone would replace a different app; the changelog has the safe command.
+6. **The bundle id is `com.jiawenzhu.littlefridge`** (a leftover). Don't change it or the signing. On the owner's phone that id is Little Wallet itself, holding real payments and old Little Fridge data: only update it in place, never delete it, and back up its data first.
 7. **Call it Little Wallet**, never Little Fridge.
 
 Only when the owner asks: TestFlight uploads, App Store changes, installs on a real phone, anything on Render or Devpost, new paid services, new dependencies, deleting saved data, force-pushing.
