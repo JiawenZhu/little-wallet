@@ -60,7 +60,7 @@ xcodegen generate                                            # after adding, ren
 
 - Use these scripts rather than plain `xcodebuild test`, which can hang for ten minutes after the tests finish. An older Xcode builds but never starts the tests; the scripts choose the newest one.
 - Give one simulator to one `xcodebuild` at a time.
-- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again, `-demo-ask cash|message|reminder` on a split page (opens Ask), with `-demo-ask-open` to press its button.
+- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again, `-demo-ask cash|message|reminder` on a split page (opens Ask), with `-demo-ask-open` to press its button; add `-cash-shortcut-ready YES` for the one-tap page or `-demo-cash-setup` for its steps.
 - Notifications must be allowed in that simulator for the tap banner to show.
 - Tests that depend on the date take a date. Never write one that passes only this month.
 
@@ -75,7 +75,7 @@ xcodegen generate                                            # after adding, ren
 | Activity | `ActivityView` (`PaymentFilter`) |
 | Adding | `AddPaymentSheet`, `VoiceAddSheet`, `VoiceAgent`, `VoiceListener`, `VoiceMotion`, `ReceiptScanSheet`, `ReceiptReader`, `ReceiptVault` |
 | Bills that repeat | `Recurring`, `SettingsSheet` (`RepeatingSheet`) |
-| Friends and splits | `SplitSheet`, `SplitService`, `FriendsView`, `FriendPicker`, `GetPaidSheet` (Apple Cash, message, reminder), `MessagesRequest` |
+| Friends and splits | `SplitSheet`, `SplitService`, `FriendsView`, `FriendPicker`, `GetPaidSheet` (Apple Cash, message, reminder), `CashShortcut` (the one-tap request), `MessagesRequest` |
 | Penny | `AskView`, `AskAgent`, `Insights` (answers), `PennyActions` (messages), `PennyMemory` |
 | Categories, cards, reports | `Categories`, `CategoriesSheet`, `PayMethods`, `ReportSheet`, `ExpenseReport` |
 | Look | `Theme` (`AppStyle`, `Palette`), `StylePicker` |
@@ -87,6 +87,8 @@ Things that are easy to get wrong:
 - **`Payment.paidBack` is display only.** `SplitService.netted` fills it in; it is never saved. Totals use `spent`, not `amount`.
 - **Money is integer cents** when shared out (`SplitMath`), so shares always add up.
 - **iOS hides card details.** A tap gives the shop, amount and card name at most, and sometimes a blank amount or nothing at all. The app can't read Wallet history, and must never claim to.
+- **Only Shortcuts can open a filled-in Apple Cash request.** `CashShortcut` runs the person's shortcut, whose first step is `GetCashRequestIntent`. A request is handed over once and lasts five minutes. Don't rename the shortcut or that intent: people's shortcuts point to them. App Intent text can't say "Apple" (App Store Connect may refuse it).
+- **Friends don't need the app.** Nothing sent to a friend names Little Wallet.
 - **Penny never sends anything.** She writes a message, and the person sends it in Messages. Numbers come from code, never from the language model.
 - **The app can't see money arrive.** A friend's share is paid when the person taps Paid.
 - **"Little Fridge" and "venmo" in code** are only old saved keys and the bundle id.
@@ -120,7 +122,8 @@ Highest first. Each item says how to know it's done.
 - [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`. Done when each is readable and at least 44 points tall.
 
 ### Improve
-- [ ] **One-tap Apple Cash request** *(owner tests first)*. The owner wants Ask to open Apple's own request with the friend and amount filled in, with no copying. Apple's Split Bill action (`AppleCashBillSplitIntent`) is not open to other apps. The Shortcuts action Request Payment is: it takes an amount and a contact, and in the iOS 27.0 simulator files Apple's `PassKitIntentsExtension` handles it. Plan: a shortcut the person adds once, started by the app with `shortcuts://x-callback-url/run-shortcut`. First the owner checks on the phone that the action offers Apple Cash and opens the request. Done when Ask opens a filled-in request on a real phone; the steps in `GetPaidSheet` stay for people without the shortcut.
+- [ ] **One-tap Apple Cash request on a real phone** *(owner)*. Built, but never run end to end. Make the shortcut from the steps in Ask, Apple Cash, Make it one tap; then request $1 from someone. Done when Apple's request opens with the right friend and amount. Record what the two blanks were called, whether Shortcuts returns to Little Wallet too early, and what a cancelled request reports.
+- [ ] **A link for the Apple Cash shortcut** *(owner)*. Once it works, share the shortcut from the phone as an iCloud link and put it in `CashShortcut.link`, so other people add it with one tap instead of six steps.
 - [ ] **Penny's requests** open a plain message. Done when they use `GetPaidSheet` too, so Apple Cash is offered everywhere.
 - [ ] **Living themes on a real phone**: on an iPhone 17 Pro Max, 8 seconds of Home ran at about 60 frames a second. Still to do: measure battery and heat over ten minutes on Home in Aquarium and Night Market, and on the oldest supported iPhone available. Done when numbers are in the changelog.
 - [ ] **When taps stop arriving**, say so. Settings shows the last tap; Home should suggest checking the automation after an unusually long gap for that person, without nagging.
@@ -151,6 +154,7 @@ Try it empty, with one payment, with many, with long names, with a $0 tap, in da
 
 Newest first, one line each: date, what changed, tests, commit.
 
+- 2026-12-23: One-tap Apple Cash request through a shortcut; no app name in what friends receive. 123 tests passed.
 - 2026-12-23: One Ask page for Apple Cash, a message or a friendly reminder. 116 tests passed.
 - 2026-12-23: After an edit changes a split payment's amount, the app says so and splits it again, keeping what friends paid. 112 tests passed.
 - 2026-12-23: Double-tap feeds the fish or releases a wish lantern. 105 tests passed.

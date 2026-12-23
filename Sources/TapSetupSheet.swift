@@ -304,7 +304,7 @@ struct TapSetupSheet: View {
 }
 
 /// Words from Shortcuts, drawn like the buttons you'll tap there, joined by arrows.
-private struct FlowChips: View {
+struct FlowChips: View {
     let words: [String]
     var body: some View {
         WrapLayout(spacing: 6, lineSpacing: 6, leading: true) {

@@ -63,10 +63,10 @@ enum Contact {
         if text.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil { return text.lowercased() }
         guard text.allSatisfy({ $0.isNumber || " +-().\u{00A0}".contains($0) }) else { return nil }
         let digits = text.filter(\.isNumber)
-        if digits.count == 10 { return digits }
         if digits.count == 11, digits.hasPrefix("1") { return String(digits.dropFirst()) }
-        // Numbers from other countries keep their plus sign.
-        return text.hasPrefix("+") && (8...15).contains(digits.count) ? "+" + digits : nil
+        // Numbers from other countries keep their plus sign, even ten digits long like +65 9123 4567.
+        if text.hasPrefix("+") { return (8...15).contains(digits.count) ? "+" + digits : nil }
+        return digits.count == 10 ? digits : nil
     }
 
     /// How a saved phone or email reads in the app.
@@ -220,7 +220,11 @@ final class SplitService: ObservableObject {
     }
 
     /// Their phone or email as saved now; it may have been added after the split.
-    func contact(for person: SplitPerson) -> String? { friends.first { $0.id == person.id }?.contact ?? person.contact }
+    /// The split's own copy counts only for a friend since forgotten: one that was removed stays removed.
+    func contact(for person: SplitPerson) -> String? {
+        if let friend = friends.first(where: { $0.id == person.id }) { return friend.contact }
+        return person.contact
+    }
 
     func forget(_ person: SplitPerson) {
         friends.removeAll { $0.id == person.id }

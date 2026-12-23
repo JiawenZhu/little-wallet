@@ -13,7 +13,7 @@ struct LittleWalletApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(store: store)
-                .onOpenURL { url in _ = store.handleIncomingURL(url) }
+                .onOpenURL { url in if !CashRelay.shared.handle(url) { _ = store.handleIncomingURL(url) } }
                 .onChange(of: phase, initial: true) { _, now in
                     if now == .active { store.reloadSaved(); store.logDueRecurring() }
                 }

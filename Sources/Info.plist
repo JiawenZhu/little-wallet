@@ -10,6 +10,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>littlewallet</string>
+				<string>littlewallet-cash</string>
 				<string>littlefridge</string>
 			</array>
 		</dict>

@@ -5,7 +5,7 @@ struct MoneyRequest: Identifiable {
     var id: String { person.id }
     let person: SplitPerson
     /// Their phone or email. Without one, Messages opens and the person picks the chat.
-    let contact: String?
+    var contact: String?
     let cents: Int
     /// The splits this covers, marked as asked once it's sent.
     let splits: [SentSplit]
@@ -54,8 +54,8 @@ struct MoneyRequest: Identifiable {
 }
 
 /// Asking a friend for money, three ways: an Apple Cash request, a message with the split, or a friendly reminder.
-/// iOS has no way for an app to fill in an Apple Cash request, so that one opens the chat and says what
-/// to tap. Nothing is sent from here: the person sends it in Messages.
+/// With the shortcut set up, Apple Cash opens with everything filled in (`CashShortcut`); without it, the chat opens
+/// and the steps say what to tap. Nothing is sent from here: the person sends it in Messages.
 struct GetPaidSheet: View {
     let request: MoneyRequest
     @ObservedObject private var service = SplitService.shared
@@ -65,6 +65,15 @@ struct GetPaidSheet: View {
     @State private var way: MoneyRequest.Way
     @State private var opened = false
     @State private var failed = false
+    @AppStorage(CashShortcut.readyKey) private var ready = false
+    @ObservedObject private var relay = CashRelay.shared
+    @State private var settingUp = false
+    /// A phone or email typed here, when the friend had none.
+    @State private var typed = ""
+    @State private var badContact = false
+    @State private var editingContact = false
+    /// The one-tap request this page started, so another one's answer isn't taken for it.
+    @State private var started: UUID?
     @State private var composing: MessageDraft?
     @State private var picture: UIImage?
     private let ways = MoneyRequest.Way.offered()
@@ -75,6 +84,19 @@ struct GetPaidSheet: View {
     }
 
     private var first: String { MoneyMessage.firstName(request.person.name) }
+    /// As saved now; it may have just been typed.
+    private var contact: String? { sentTo ?? service.contact(for: request.person) }
+    /// Typed for a friend who is no longer saved, so it's only for this page.
+    @State private var sentTo: String?
+    private var needsContact: Bool { contact == nil || editingContact }
+    private var chat: URL {
+        var current = request
+        current.contact = contact
+        return current.chat
+    }
+    /// Apple Cash doesn't take less than a dollar.
+    private var tooSmall: Bool { way == .cash && request.cents < 100 }
+    private var oneTap: Bool { way == .cash && ready }
     private var words: String { request.words(way, from: myName) }
 
     var body: some View {
@@ -92,7 +114,7 @@ struct GetPaidSheet: View {
                         .multilineTextAlignment(.center).padding(.top, 8)
                     } else {
                         picker
-                        if way == .cash { steps } else { preview }
+                        if oneTap { filledIn } else if way == .cash { setupCard; steps } else { preview }
                     }
                 }
                 .padding(16)
@@ -106,12 +128,21 @@ struct GetPaidSheet: View {
         }
         .tint(Theme.accent)
         .sensoryFeedback(.selection, trigger: way)
+        .sheet(isPresented: $settingUp) { CashSetupSheet() }
+        .onChange(of: way) { failed = false }
+        .onChange(of: relay.last) { _, event in
+            guard let event, event.id == started else { return }
+            let outcome = event.outcome
+            // Finished or not, only the person knows whether the request was sent; a failure goes back to try again.
+            withAnimation(.snappy) { failed = outcome == .failed; opened = outcome == .done }
+        }
         .sheet(item: $composing) { draft in MessageComposer(draft: draft) { asked() } }
         .onAppear { picture = card() }
         #if DEBUG
         // `-demo-ask message` picks a way; `-demo-ask-open` presses its button.
         .task {
             if let wanted = UserDefaults.standard.string(forKey: "demo-ask").flatMap(MoneyRequest.Way.init) { way = wanted }
+            if ProcessInfo.processInfo.arguments.contains("-demo-cash-setup") { settingUp = true }
             guard ProcessInfo.processInfo.arguments.contains("-demo-ask-open") else { return }
             try? await Task.sleep(for: .seconds(1))
             open()
@@ -158,9 +189,68 @@ struct GetPaidSheet: View {
         .cardSurface(20)
     }
 
+    /// Apple's request opens ready to send.
+    private var filledIn: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Apple Cash opens with \(money(request.cents)) and \(first) filled in. You check it and send it.", systemImage: "checkmark.seal.fill")
+                .font(.body).foregroundStyle(Theme.ink)
+            Label("\(first) pays in Messages, with no app to download. You both need Apple Cash.", systemImage: "person.crop.circle.badge.checkmark")
+                .font(.body).foregroundStyle(Theme.ink)
+            Divider()
+            if let contact, !needsContact {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Goes to").font(.footnote).foregroundStyle(Theme.secondary)
+                        Text(Contact.label(contact)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer()
+                    Button { typed = Contact.label(contact); editingContact = true } label: { Text("Change").quietButton() }
+                        .buttonStyle(PressableStyle()).accessibilityLabel("Change where it goes")
+                }
+            } else {
+                Text("Where should it go?").font(.headline).foregroundStyle(Theme.ink)
+                TextField("\(first)'s phone or email", text: $typed)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.horizontal, 14).frame(minHeight: 48)
+                    .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityIdentifier("ask-contact")
+                if badContact {
+                    Text("That doesn't look like a phone number or email.").font(.footnote).foregroundStyle(Theme.coral)
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                Button { settingUp = true } label: { Text("Shortcut help").quietButton() }
+                Button { ready = false; failed = false } label: { Text("I don't have the shortcut").quietButton() }
+            }
+            .buttonStyle(PressableStyle())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18).cardSurface(22)
+    }
+
+    private var setupCard: some View {
+        Button { settingUp = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "bolt.fill").font(.title3).foregroundStyle(.white).frame(width: 44, height: 44)
+                    .background(Theme.coralFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Make it one tap").font(.headline).foregroundStyle(Theme.ink)
+                    Text("Set up once, and Apple Cash opens filled in.").font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading).padding(14).contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle()).cardSurface(20)
+        .accessibilityIdentifier("ask-one-tap-setup")
+    }
+
     private var steps: some View {
         VStack(alignment: .leading, spacing: 16) {
-            step(1, request.contact == nil ? "In Messages, pick your chat with \(first)." : "Your chat with \(first) opens in Messages.")
+            step(1, contact == nil ? "In Messages, pick your chat with \(first)." : "Your chat with \(first) opens in Messages.")
             step(2, "Tap + and choose Apple Cash.")
             step(3, "Enter \(money(request.cents)), tap Request, then send it.")
             Divider()
@@ -202,16 +292,21 @@ struct GetPaidSheet: View {
         VStack(spacing: 8) {
             if opened {
                 Button("Yes, I asked", action: asked).buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("ask-done")
-                Button("Not yet") { withAnimation(.snappy) { opened = false } }
-                    .font(.headline).foregroundStyle(Theme.accent).buttonStyle(PressableStyle()).frame(maxWidth: .infinity, minHeight: 44)
+                Button { withAnimation(.snappy) { opened = false } } label: { Text("Not yet").quietButton().frame(maxWidth: .infinity) }
+                    .buttonStyle(PressableStyle())
                     .accessibilityIdentifier("ask-not-yet")
             } else {
+                if tooSmall {
+                    Text("Apple Cash starts at $1. Send a message instead.").font(.footnote).foregroundStyle(Theme.coral)
+                }
                 if failed {
-                    Text("Messages didn't open. Open it yourself and follow the steps.")
+                    Text(oneTap ? "The shortcut didn't finish. Check its name, its two blanks, and that Apple Cash is set up in Wallet." : "Messages didn't open. Open it yourself and follow the steps.")
                         .font(.footnote).foregroundStyle(Theme.coral).multilineTextAlignment(.center)
                 }
-                Button(action: open) { Label("Open Messages", systemImage: "message.fill") }
-                    .buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("ask-open")
+                Button(action: open) {
+                    Label(oneTap ? "Request \(money(request.cents))" : "Open Messages", systemImage: oneTap ? "dollarsign.circle.fill" : "message.fill")
+                }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(tooSmall).accessibilityIdentifier("ask-open")
             }
         }
         .readableWidth()
@@ -227,12 +322,32 @@ struct GetPaidSheet: View {
     }
 
     private func open() {
+        failed = false
         guard way == .cash else {
-            composing = MessageDraft(recipients: request.contact.map { [$0] } ?? [], body: words, image: way == .message ? picture?.pngData() : nil)
+            composing = MessageDraft(recipients: contact.map { [$0] } ?? [], body: words, image: way == .message ? picture?.pngData() : nil)
             return
         }
-        UIApplication.shared.open(request.chat) { worked in
+        if ready { requestInOneTap(); return }
+        UIApplication.shared.open(chat) { worked in
             // The question is waiting here when they come back from Messages: the app can't see whether they asked.
+            withAnimation(.snappy) { failed = !worked; opened = worked }
+        }
+    }
+
+    private func requestInOneTap() {
+        if needsContact {
+            let clean = Contact.clean(typed)
+            badContact = clean == nil
+            guard let clean else { return }
+            // Saved for next time, unless the friend has been forgotten since.
+            if !service.setContact(clean, for: request.person.id) { sentTo = clean }
+            editingContact = false
+        }
+        guard let pending = PendingCash(name: request.person.name, contact: contact, cents: request.cents) else { return }
+        pending.save()
+        started = pending.id
+        UIApplication.shared.open(CashShortcut.run(pending.id)) { worked in
+            if !worked { PendingCash.clear(pending.id) }
             withAnimation(.snappy) { failed = !worked; opened = worked }
         }
     }

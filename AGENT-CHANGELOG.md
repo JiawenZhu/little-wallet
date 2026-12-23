@@ -44,7 +44,7 @@ Suggested entry:
 ## Current state — 2026-12-23
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 116 tests passed on the iPhone 17 simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 123 tests passed on the iPhone 17 simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,16 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-23 — Claude Code — One-tap Apple Cash request
+- Changed: after a one-time setup, Request in Ask starts a shortcut that hands the friend and the amount to Apple's Request Payment. The person checks and sends it. Without the shortcut, the steps for Messages are still there.
+- Owner's decisions: the friend never needs Little Wallet, so its name and logo are gone from the picture sent with a message.
+- Fixed on the way: ten-digit foreign numbers such as +65 9123 4567 were saved as US numbers; a phone or email removed from a friend was still used from the split's old copy; setup chips now wrap at large text.
+- Checked by the owner: Request Payment on their iPhone opens an Apple Cash request. The whole path from Little Wallet has not been run on a phone.
+- Verified: `scripts/test.sh`, 123 tests passed on the iPhone 17 simulator, 7 of them new. Screenshots in light, dark and `accessibility-large`. Three reviewers and one checker read the change; the confirmed findings were fixed.
+- In the simulator, running a missing shortcut came back to the app through `littlewallet-cash://`. The plain `littlewallet://` link went to an older copy (`com.jiawenzhu.littlewallet`) instead, hence the separate name.
+- Not done / caveats: the simulator has no Apple Cash. How Shortcuts names the blanks, and when it returns to the app, still has to be seen on the phone. Numbers already saved wrongly can't be detected, so Ask shows where the request goes, with Change.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-23 — Claude Code — One Ask page: Apple Cash, message or reminder
 - Changed: `GetPaidSheet` replaces Ask in Messages on a split and Remind in Friends. It shows the amount and what it's for, then three ways to ask: an Apple Cash request, a message with a picture of the split, or a friendly reminder, each with a preview. A new share starts on Apple Cash; one already asked for starts on Reminder.

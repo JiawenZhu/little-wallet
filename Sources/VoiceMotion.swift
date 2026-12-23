@@ -188,19 +188,24 @@ struct WrapLayout: Layout {
         for row in rows(for: subviews, width: bounds.width) {
             var x = leading ? bounds.minX : bounds.midX - row.width / 2
             for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height)), proposal: .unspecified)
+                let fit = fit(subviews[index], width: bounds.width), size = subviews[index].sizeThatFits(fit)
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height)), proposal: fit)
                 x += size.width + spacing
             }
             y += row.height + lineSpacing
         }
     }
 
+    /// As wide as it likes, or wrapped to the row when it's wider than that (large text).
+    private func fit(_ subview: LayoutSubview, width: CGFloat) -> ProposedViewSize {
+        subview.sizeThatFits(.unspecified).width <= width ? .unspecified : ProposedViewSize(width: width, height: nil)
+    }
+
     private func rows(for subviews: Subviews, width: CGFloat) -> [(indices: [Int], width: CGFloat, height: CGFloat)] {
         var rows: [(indices: [Int], width: CGFloat, height: CGFloat)] = []
         var current: (indices: [Int], width: CGFloat, height: CGFloat) = ([], 0, 0)
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = subviews[index].sizeThatFits(fit(subviews[index], width: width))
             let next = current.indices.isEmpty ? size.width : current.width + spacing + size.width
             if next > width, !current.indices.isEmpty {
                 rows.append(current)

@@ -72,7 +72,7 @@ struct MessageComposer: View {
             controller.recipients = draft.recipients
             controller.body = draft.body
             if let image = draft.image, MFMessageComposeViewController.canSendAttachments() {
-                controller.addAttachmentData(image, typeIdentifier: "public.png", filename: "Little Wallet split.png")
+                controller.addAttachmentData(image, typeIdentifier: "public.png", filename: "Split.png")
             }
             return controller
         }
@@ -114,14 +114,9 @@ struct SplitRequestCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image("WalletMark").resizable().scaledToFit().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: 7))
-                Text("Little Wallet").font(.system(size: 20, weight: .bold, design: .rounded))
-                Spacer()
-                Text(reminder ? "Reminder" : "Split request").font(.system(size: 13, weight: .bold))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(.white.opacity(0.22), in: Capsule())
-            }
+            // No app name here: a friend shouldn't think they need Little Wallet to pay.
+            Text(reminder ? "A friendly reminder" : "We split this").font(.system(size: 20, weight: .bold, design: .rounded))
+            .frame(maxWidth: .infinity)
             .foregroundStyle(.white)
             .padding(.horizontal, 22).padding(.vertical, 16)
             .background(Theme.hero)
@@ -141,7 +136,7 @@ struct SplitRequestCard: View {
             }
             .padding(.horizontal, 22)
 
-            Text("Split with Little Wallet")
+            Text(MoneyRequest.Way.offered().contains(.cash) ? "Pay with Apple Cash in Messages" : "Thank you!")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.ink.opacity(0.75))
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
