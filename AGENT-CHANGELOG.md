@@ -101,6 +101,11 @@ Installing on the owner's phone, only when asked: as of 2026-12-23 the app under
 
 ## Change log
 
+### 2026-12-23 — Claude Code — Phone installs only by cable
+- Changed: `scripts/phone.sh` puts the pushed version on the owner's iPhone when it is plugged in, and skips it otherwise. The 8-hourly run now works on this Mac, backs up to GitHub, and tries the phone last.
+- Safeguards: it refuses unpushed work or a failed data backup, updates in place, and never opens or removes the app.
+- Commit: the commit that adds this entry.
+
 ### 2026-12-23 — Claude Code — Feed the fish
 - Changed: double-tapping the tank drops food that floats, sinks and gets eaten; in Night Market it releases a wish lantern. A hint shows until the first time. Holding still reads a day, now through `SceneTouches` instead of Swift Charts.
 - Verified: 105 tests; in the simulator, a real hold and slide, a real double tap in Aquarium, and scrolling from the tank. The wish lantern was seen with `-demo-treat`.

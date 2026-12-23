@@ -14,7 +14,9 @@ This file says **how to work** and **what to do next**. [AGENT-CHANGELOG.md](AGE
 6. **The bundle id is `com.jiawenzhu.littlefridge`** (a leftover). Don't change it or the signing. On the owner's phone that id is Little Wallet itself, holding real payments and old Little Fridge data: only update it in place, never delete it, and back up its data first.
 7. **Call it Little Wallet**, never Little Fridge.
 
-Only when the owner asks: TestFlight uploads, App Store changes, installs on a real phone, anything on Render or Devpost, new paid services, new dependencies, deleting saved data, force-pushing.
+The owner's iPhone gets a new version only while it is plugged into this Mac, through `scripts/phone.sh` (owner's decision, 2026-12-23). When it isn't, work and test on this Mac and back up to GitHub; that is a complete run. Don't wait for the phone or ask for it.
+
+Only when the owner asks: TestFlight uploads, App Store changes, installs any other way, anything on Render or Devpost, new paid services, new dependencies, deleting saved data, force-pushing.
 
 ## 2. The 8-hourly run
 
@@ -30,10 +32,12 @@ One run makes **one** improvement that a person would notice, finishes it, and l
 6. **Verify.**
    - `scripts/test.sh` ends with `PASSED`.
    - Screenshot each changed screen in light, dark and `accessibility-large`, and on iPad if the layout changed. **Open the pictures and look**: clipped text, low contrast, overlap, wrong numbers.
+   - Animation: record the simulator (`xcrun simctl io <id> recordVideo`), look at the frames in order, and check that Reduce Motion still gives a still picture.
    - Use the changed feature the way a person would, not only through tests.
 7. **Look for the next problem.** Spend a few minutes on one screen from the rotation in section 7. Add what you find to section 6 with a way to reproduce it.
 8. **Write it down.** Tick or remove the item in section 6, add one line to section 8, and add a changelog entry.
 9. **Publish.** Review `git diff`, and run the secret check below. Commit to `main` with a plain message, then `git push origin main`. Never force. If tests fail or something can't be verified, don't push it: undo only your own edits, and record what you learned.
+10. **Phone, if it's there.** After the push, run `scripts/phone.sh` from the main checkout. `SKIPPED` is fine. `NOT INSTALLED` goes in the report with its reason; don't work around it.
 
 Stop and report instead of guessing when an item needs the owner's decision. If nothing is worth changing, say so in section 8 and stop; don't invent work.
 
@@ -47,6 +51,7 @@ python3 scripts/secrets.py
 
 ```bash
 scripts/test.sh                                              # build, then every test ("iPhone 17")
+scripts/phone.sh                                             # the pushed version onto the owner's iPhone, if plugged in
 scripts/shots.sh "iPhone 17" dark home activity friends penny # pictures in build/shots/
 scripts/shots.sh "iPhone 17e" light accessibility-large home  # the largest text most people use
 WAIT=9 scripts/shots.sh "iPad Pro 11-inch (M5)" light home    # any simulator from `xcrun simctl list devices available`
