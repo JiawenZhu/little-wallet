@@ -371,7 +371,7 @@ enum PennyPlanner {
         return SettleBalance.from(all)
             .filter { $0.owed > 0 && (people?.contains($0.id) ?? true) }
             .map { balance in
-                let open = all.filter { $0.shares[balance.id].map { !$0.isPaid && $0.cents > 0 } ?? false }
+                let open = all.filter { $0.shares[balance.id].map { $0.owedCents > 0 } ?? false }
                 let titles = open.reduce(into: [String]()) { if !$0.contains($1.title) { $0.append($1.title) } }
                 return PennyPlan.Line(name: balance.person.name, colorIndex: balance.person.colorIndex, cents: balance.owed,
                                       note: titles.prefix(2).joined(separator: ", ") + (titles.count > 2 ? " and \(titles.count - 2) more" : ""),

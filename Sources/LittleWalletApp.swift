@@ -78,7 +78,8 @@ extension WalletStore {
                       start: calendar.date(byAdding: .day, value: -10, to: now)!, logged: 1, paused: true),
         ]
         // A split with one friend still to pay, so Penny has someone to remind (`-demo-splits`).
-        if ProcessInfo.processInfo.arguments.contains("-demo-splits") {
+        let edited = UserDefaults.standard.double(forKey: "demo-changed-split")
+        if ProcessInfo.processInfo.arguments.contains("-demo-splits"), edited == 0 {
             let me = SplitPerson(id: "me", name: "Evan", colorIndex: 0, isMe: true)
             let sam = SplitPerson(id: "demo-sam", name: "Sam Lee", colorIndex: 1)
             let jing = SplitPerson(id: "demo-jing", name: "Jing Allen", colorIndex: 2)
@@ -87,6 +88,18 @@ extension WalletStore {
                                                     "demo-sam": SplitShare(name: "Sam Lee", total: "7.22", status: "requested"),
                                                     "demo-jing": SplitShare(name: "Jing Allen", total: "7.21", status: "sent"),
                                                 ]))
+        }
+        // The newest payment, split three ways with Sam paid, then edited (`-demo-changed-split 27.65`).
+        if edited > 0, var tx = store.transactions.first {
+            let service = SplitService.shared, me = SplitPerson(id: "me", name: "You", colorIndex: 0, isMe: true)
+            if let sam = service.rememberFriend(named: "Sam Lee"), let jing = service.rememberFriend(named: "Jing Allen") {
+                let parts = SplitMath.spread(tx.cents, weights: [1, 1, 1])
+                let split = service.record(title: tx.merchant, method: tx.card, people: [me, sam, jing], itemIDs: [tx.id], emojis: "🍓",
+                                           totals: [me.id: parts[0], sam.id: parts[1], jing.id: parts[2]], bill: tx.cents)
+                service.markPaid(split: split.id, person: sam.id, via: "Apple Cash")
+                tx.amount = edited
+                store.update(tx)
+            }
         }
         if ProcessInfo.processInfo.arguments.contains("-demo-film") { filmData(at: at) }
         return store

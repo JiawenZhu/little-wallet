@@ -2,7 +2,7 @@
 # Screenshots with made-up data. Usage: scripts/shots.sh "iPhone 17" light|dark [text-size] screen...
 #   scripts/shots.sh "iPhone 17e" dark home activity friends penny
 #   scripts/shots.sh "iPhone 17e" light accessibility-large home payment
-# Screens: home activity friends penny menu add voice scan setup settings repeating report categories payment month groceries tap
+# Screens: home activity friends penny menu add voice scan setup settings repeating report categories payment month groceries tap split friendsplit
 # STYLE=aquarium or market shows that theme. EXTRA="-demo-tilt 0.3" adds launch arguments (this one rocks the water).
 # Pictures go to build/shots/. WAIT=8 waits longer before each one. Build first with scripts/test.sh.
 . "$(dirname "$0")/common.sh"

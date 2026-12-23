@@ -67,7 +67,7 @@ struct RootView: View {
             TabView(selection: $router.tab) {
                 HomeView(store: store, month: $homeMonth).id(style).tag(AppTab.home).toolbar(.hidden, for: .tabBar)
                 ActivityView(store: store).id(style).tag(AppTab.activity).toolbar(.hidden, for: .tabBar)
-                FriendsView().id(style).tag(AppTab.friends).toolbar(.hidden, for: .tabBar)
+                FriendsView(store: store).id(style).tag(AppTab.friends).toolbar(.hidden, for: .tabBar)
                 AskView(store: store, typed: $question).id(style).tag(AppTab.penny).toolbar(.hidden, for: .tabBar)
             }
             // The keyboard gets the whole width; the tabs come back when it leaves.
@@ -164,6 +164,7 @@ struct RootView: View {
         let arguments = ProcessInfo.processInfo.arguments
         let has = { (name: String) in arguments.contains("-open-\(name)") }
         for tab in AppTab.allCases where has(tab.rawValue) { router.tab = tab }
+        if has("friendsplit") { router.tab = .friends }
         if has("ask") { router.tab = .penny }
         if has("menu") { router.adding = true }
         if has("voice") { router.speaking = true }
@@ -174,7 +175,7 @@ struct RootView: View {
         if has("repeating") { router.sheet = .repeating }
         if has("report") { router.sheet = .report(.now) }
         if has("categories") { router.sheet = .categories }
-        if has("payment") { opened = store.transactions.first }
+        if has("payment") || has("split") { opened = store.transactions.first }
         if arguments.contains("-demo-tap") {
             // Runs the same action the Shortcuts automation runs after an Apple Pay tap.
             Task {

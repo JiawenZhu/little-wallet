@@ -60,7 +60,7 @@ xcodegen generate                                            # after adding, ren
 
 - Use these scripts rather than plain `xcodebuild test`, which can hang for ten minutes after the tests finish. An older Xcode builds but never starts the tests; the scripts choose the newest one.
 - Give one simulator to one `xcodebuild` at a time.
-- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification).
+- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again.
 - Notifications must be allowed in that simulator for the tap banner to show.
 - Tests that depend on the date take a date. Never write one that passes only this month.
 
@@ -113,12 +113,14 @@ Highest first. Each item says how to know it's done.
 
 ### Fix
 - [ ] **Real Apple Pay tap** *(owner)*. Tap a card at a store with the new build and the automation on. Done when the notification and Home show the right shop and amount. If nothing arrives, record the iOS version and what Shortcuts shows.
-- [ ] **Changing a payment's amount after splitting it** leaves the friends' shares at the old amount. Reproduce: split $40, edit it to $60, open Friends. Done when the person is told and can split again.
 - [ ] **Refunds.** A tap or typed amount can't be negative, so a return can't be recorded. Done when a refund lowers the month, its category and the report, with tests.
 - [ ] **Undo after deleting** a payment, split or bill. Deleting asks first but is final. Done when an Undo shows for a few seconds and restores the receipt too.
+- [ ] **Reminders after an amount changed** still ask for the old share. Reproduce: `EXTRA="-demo-changed-split 27.65" scripts/shots.sh "iPhone 17" light friends`; Remind asks Jing for $7.21 although the bill is now $27.65. Penny does the same. Done when both suggest splitting again first.
+- [ ] **Removing every item from a payment that was split by item** loses the link to its split, because the split is filed only under the items: "paid back" disappears and the payment looks unsplit. Found by reading `SplitService.netted`; write the failing test first. Done when a split also remembers its payment, and old splits still open.
 - [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`. Done when each is readable and at least 44 points tall.
 
 ### Improve
+- [ ] **Apple Cash and Apple's Split Bill** *(owner chooses the step)*. The owner asked for this on 2026-12-23. The iOS 27.1 SDK has no public way for an app to open Split Bill or fill in an Apple Cash request. What could be done: (a) a button that copies the exact share and opens the friend's chat, where the person taps +, Apple Cash, Request; (b) sharing the kept receipt photo, so it can be used in Apple's Split Bill; (c) FinanceKit, to notice Apple Cash that arrived, which needs Apple's approval and an organization account. Apple Cash isn't in the simulator, so (a) and (b) need a look on the owner's phone.
 - [ ] **Living themes on a real phone**: on an iPhone 17 Pro Max, 8 seconds of Home ran at about 60 frames a second. Still to do: measure battery and heat over ten minutes on Home in Aquarium and Night Market, and on the oldest supported iPhone available. Done when numbers are in the changelog.
 - [ ] **When taps stop arriving**, say so. Settings shows the last tap; Home should suggest checking the automation after an unusually long gap for that person, without nagging.
 - [ ] **Monthly budget**: one number, shown against the pace line, off until set. Penny can answer "am I on track?".
@@ -140,7 +142,7 @@ Highest first. Each item says how to know it's done.
 
 One per run; move the arrow to the next one.
 
-→ Home · Activity · Payment details · Type it · Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
+Home · → Activity · Payment details · Type it · Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
 
 Try it empty, with one payment, with many, with long names, with a $0 tap, in dark mode, at large text, on iPad, and with the keyboard up.
 
@@ -148,6 +150,7 @@ Try it empty, with one payment, with many, with long names, with a $0 tap, in da
 
 Newest first, one line each: date, what changed, tests, commit.
 
+- 2026-12-23: After an edit changes a split payment's amount, the app says so and splits it again, keeping what friends paid. 112 tests passed.
 - 2026-12-23: Double-tap feeds the fish or releases a wish lantern. 105 tests passed.
 - 2026-12-23: Aquarium and Night Market themes with a picker in Settings; 11 review bugs fixed. 104 tests passed.
 - 2026-12-23: PayPal, Venmo and the server removed; new tabs, dark mode, Activity and Settings; taps show what was spent; 18 review bugs fixed. 94 tests passed.

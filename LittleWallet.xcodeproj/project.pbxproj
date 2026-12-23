@@ -59,6 +59,7 @@
 		E42AC026FD2012E28F8B1859 /* MonthSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0406FBED33E0E4F0514881 /* MonthSheets.swift */; };
 		E7394E6565FB6CAF22A965DB /* TapNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23249D951487DAA8452FD484 /* TapNotifier.swift */; };
 		EC9C3C69C50AE57960666CA6 /* CategoriesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8757DCE27636141B459D022E /* CategoriesSheet.swift */; };
+		EEFE5D3F46E7290B73E4A219 /* ChangedSplitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC03CE8E23A8143B235DA42C /* ChangedSplitTests.swift */; };
 		F9935699C669E75601CDB774 /* PennyActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3662C208D8F0254B6C72ADFF /* PennyActionTests.swift */; };
 		FA68C1A2CA1A631AA05700F8 /* PayMethods.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0187577D534618E9312D3431 /* PayMethods.swift */; };
 		FAB3E84CFA8E9FB25376C2C1 /* SplitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA508F272E9A010BBC5EC338 /* SplitService.swift */; };
@@ -130,6 +131,7 @@
 		D83D30917F2477599B528510 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		DA508F272E9A010BBC5EC338 /* SplitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitService.swift; sourceTree = "<group>"; };
 		EA3D9C1E545FF97DE36E26A8 /* AddPaymentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddPaymentSheet.swift; sourceTree = "<group>"; };
+		EC03CE8E23A8143B235DA42C /* ChangedSplitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangedSplitTests.swift; sourceTree = "<group>"; };
 		EF730573B18B376042BCB926 /* PaymentIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentIntents.swift; sourceTree = "<group>"; };
 		F078937A2424E8F2B8B185D4 /* ReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportTests.swift; sourceTree = "<group>"; };
 		F62F6962A752F26B1C1B7C05 /* FriendPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendPicker.swift; sourceTree = "<group>"; };
@@ -203,6 +205,7 @@
 			children = (
 				88C2D49D0E02C094147851F4 /* AskTests.swift */,
 				ABA79BEF7398A06C6440ADAA /* CategoryTests.swift */,
+				EC03CE8E23A8143B235DA42C /* ChangedSplitTests.swift */,
 				22E25B1DB08C2AC1EDF7811D /* OverviewTests.swift */,
 				3662C208D8F0254B6C72ADFF /* PennyActionTests.swift */,
 				64B299A72B32D784FB4A5755 /* PennyMemoryTests.swift */,
@@ -323,6 +326,7 @@
 			files = (
 				D0D6159D24466EEA67489C92 /* AskTests.swift in Sources */,
 				58DBBB17B446C863CF3749BD /* CategoryTests.swift in Sources */,
+				EEFE5D3F46E7290B73E4A219 /* ChangedSplitTests.swift in Sources */,
 				5765D6A93DEB3A4295ECB50F /* OverviewTests.swift in Sources */,
 				F9935699C669E75601CDB774 /* PennyActionTests.swift in Sources */,
 				0A367EF08E2658876E029655 /* PennyMemoryTests.swift in Sources */,

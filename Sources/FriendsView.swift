@@ -1,10 +1,5 @@
 import SwiftUI
 
-extension SplitShare {
-    var cents: Int { Int(((Double(total) ?? 0) * 100).rounded()) }
-    var isPaid: Bool { status == "paid" }
-}
-
 extension SentSplit {
     var totalCents: Int { Int(((Double(total) ?? 0) * 100).rounded()) }
     /// What the person who paid keeps for their own share.
@@ -26,7 +21,8 @@ struct SettleBalance: Identifiable, Equatable {
             for person in split.people where !person.isMe {
                 guard let share = split.shares[person.id] else { continue }
                 var balance = byID[person.id] ?? SettleBalance(person: person)
-                if share.isPaid { balance.paid += share.cents } else { balance.owed += share.cents }
+                balance.paid += share.paidCents
+                balance.owed += share.owedCents
                 balance.splits += 1
                 byID[person.id] = balance
             }
@@ -39,6 +35,7 @@ struct SettleBalance: Identifiable, Equatable {
 
 /// Friends: who owes you, who has paid, and every bill you split.
 struct FriendsView: View {
+    @ObservedObject var store: WalletStore
     @ObservedObject private var service = SplitService.shared
     @EnvironmentObject private var router: AppRouter
     @State private var opened: SentSplit?
@@ -80,16 +77,24 @@ struct FriendsView: View {
             .navigationBarTitleDisplayMode(sizeClass == .regular ? .inline : .large)
         }
         .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.8).delay(0.1)) { grown = true } }
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-open-friendsplit") { opened = splits.first } }
+        #endif
         .onChange(of: opened != nil || reminding != nil) { _, up in router.covered = up }
         .sheet(item: $opened) { split in
-            NavigationStack {
-                SentSplitView(split: split)
-                    .background(Theme.background.ignoresSafeArea())
-                    .navigationTitle(split.title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { opened = nil } } }
+            // With its payment still here, a split can be done again from its own page.
+            if let tx = SplitService.payment(for: split, in: store.transactions) {
+                SplitSheet(store: store, transactionID: tx.id, opening: split)
+            } else {
+                NavigationStack {
+                    SentSplitView(split: split)
+                        .background(Theme.background.ignoresSafeArea())
+                        .navigationTitle(split.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { opened = nil } } }
+                }
+                .tint(Theme.accent)
             }
-            .tint(Theme.accent)
         }
         .sheet(item: $reminding) { item in
             MessageComposer(draft: MessageDraft(recipients: item.line.to.map { [$0] } ?? [], body: item.line.message)) {
@@ -215,6 +220,7 @@ struct FriendsView: View {
 
     private func splitCard(_ split: SentSplit) -> some View {
         let friends = split.people.filter { !$0.isMe && split.shares[$0.id] != nil }
+        let changed = SplitService.changedPayment(for: split, in: store.transactions)
         return HStack(spacing: 12) {
             Text(split.emojis.flatMap { $0.isEmpty ? nil : String($0.prefix(1)) } ?? "🧾").font(.system(size: 22))
                 .frame(width: 46, height: 46).background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -222,6 +228,10 @@ struct FriendsView: View {
                 Text(split.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text("\(split.createdAt.formatted(.dateTime.month(.abbreviated).day())) · \(split.isSettled ? "everyone paid" : "\(split.paidCount) of \(split.shares.count) paid")")
                     .font(.subheadline).foregroundStyle(split.isSettled ? Theme.accent : Theme.secondary)
+                if let changed {
+                    Label("Now \(money(changed.cents))", systemImage: "exclamationmark.circle.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.coral)
+                }
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 6) {
@@ -256,13 +266,16 @@ struct PersonAvatar: View {
 /// Where one friend's share stands.
 struct StatusChip: View {
     let share: SplitShare
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let (label, icon, color): (String, String, Color) = switch share.status {
         case "paid": (share.paidVia.flatMap { $0 == "marked by you" ? nil : "Paid · \($0)" } ?? "Paid", "checkmark.circle.fill", Theme.accent)
+        case _ where share.paidCents > 0: ("\(money(share.paidCents)) of $\(share.total) paid", "circle.lefthalf.filled", Theme.coral)
         case "requested", "opened": ("Asked", "paperplane.fill", Theme.secondary)
         default: ("Not asked yet", "clock", Theme.coral)
         }
-        Label(label, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(color).lineLimit(1)
+        Label(label, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(color)
+            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
     }
 }

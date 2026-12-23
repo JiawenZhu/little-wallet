@@ -44,7 +44,7 @@ Suggested entry:
 ## Current state — 2026-12-23
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 94 tests passed on the iPhone 17e simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 112 tests passed on the iPhone 17 simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,18 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-23 — Claude Code — Splitting again after the amount changes
+- Changed: editing the amount of a payment that was split now shows a notice on the payment, on the split and in Friends, with a button to split the new amount. The same people are already picked.
+- Money friends already paid is kept. A bigger share asks only for the rest; a smaller one says how much to give back; someone who paid and left the bill stays listed until they get it back. "Split again" was hidden once anyone had paid, and is now always there. Friends can start it too.
+- Saved data: `SentSplit.bill` and `SplitShare.paidBefore` are new and optional. Older splits still open. For those, a changed amount is noticed only when the whole payment was split, not when it was split by item.
+- At large text, share status wraps, and Ask in Messages and Paid stack instead of being cut off.
+- Verified: `scripts/test.sh`, 112 tests passed on the iPhone 17 simulator, 7 of them new. Screenshots checked in light and dark, in all three themes, and at `accessibility-large`. The split-again steps ran through debug launch arguments.
+- Not done / caveats: nobody tapped through it by hand, and it wasn't checked on iPad or a real phone. Remind and Penny still use the old share until the bill is split again; that and a by-item link problem are in AGENTS.md, section 6.
+- Looked at next: Home, in dark mode and at `accessibility-large`, top of the screen only. Nothing new found.
+- Apple Cash: the owner asked for Apple's Split Bill to be integrated. No public API was found; the options are in AGENTS.md, section 6. No code for it yet.
+- Screenshots: the iPhone 17 simulator has "light" saved as its appearance, so dark pictures there need `EXTRA="-appearance system"`.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-23 — Claude Code — Phone installs only by cable
 - Changed: `scripts/phone.sh` puts the pushed version on the owner's iPhone when it is plugged in, and skips it otherwise. The 8-hourly run now works on this Mac, backs up to GitHub, and tries the phone last.

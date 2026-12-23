@@ -42,6 +42,8 @@ final class UpgradeTests: XCTestCase {
         """
         let old = try JSONDecoder().decode(SentSplit.self, from: Data(split.utf8))
         XCTAssertEqual(SettleBalance.from([old]).first?.owed, 1500)
+        XCTAssertNil(old.bill)
+        XCTAssertNil(old.shares["a"]?.paidBefore)
         let again = try JSONDecoder().decode(SentSplit.self, from: JSONEncoder().encode(old))
         XCTAssertEqual(again, old, "saved the new way, nothing changes")
     }

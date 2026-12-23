@@ -34,6 +34,17 @@ struct PaymentDetailSheet: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        if let split = splits.splits(for: tx.splitIDs).first, SplitService.changedPayment(for: split, in: [tx]) != nil {
+                            Button { splitting = true } label: {
+                                Label("You split \(money(split.bill ?? split.totalCents)). Split the new amount", systemImage: "person.2.fill")
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 14).padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                                    .background(Theme.coralFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("payment-split-changed")
+                        }
                         facts(tx)
                         receiptCard(tx)
                         if !tx.items.isEmpty { itemsCard(tx) }
@@ -81,6 +92,9 @@ struct PaymentDetailSheet: View {
             }
         }
         .tint(Theme.accent)
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-open-split") { splitting = true } }
+        #endif
     }
 
     private func summary(_ tx: Payment) -> some View {

@@ -6,6 +6,8 @@ struct SplitSheet: View {
     let transactionID: UUID
     /// People to start with, by name ("Sam", "Kate Bell"): voice splits pick them for you.
     var presetPeople: [String] = []
+    /// The split to show first, when opened from Friends.
+    var opening: SentSplit? = nil
     @ObservedObject private var service = SplitService.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -44,8 +46,12 @@ struct SplitSheet: View {
         SplitPerson(id: "me", name: myName.isEmpty ? "You" : myName, colorIndex: 0, isMe: true)
     }
 
-    /// You, then friends you've split with before.
-    private var everyone: [SplitPerson] { [me] + service.friends }
+    /// You, then friends you've split with before,
+    /// and anyone on the split being done over, even if you've forgotten them since.
+    private var everyone: [SplitPerson] {
+        [me] + service.friends + (replaced?.people ?? []).filter { person in !person.isMe && !service.friends.contains { $0.id == person.id } }
+    }
+    private var replaced: SentSplit? { replacing.flatMap { id in service.splits.first { $0.id == id } } }
 
     private var people: [SplitPerson] { everyone.filter { sharing.contains($0.id) } }
 
@@ -97,16 +103,18 @@ struct SplitSheet: View {
     private func sharingOrder(_ ids: [String]) -> [String] { everyone.map(\.id).filter(ids.contains) }
     private var grandTotal: Int { lines.reduce(0) { $0 + charged($1) } }
     private var owedToMe: Int { totals.filter { $0.key != me.id }.values.reduce(0, +) }
+    /// What's left to ask for, after what friends paid before splitting again.
+    private var toCollect: Int {
+        totals.filter { $0.key != me.id }.reduce(0) { $0 + max(0, $1.value - (replaced?.shares[$1.key]?.paidCents ?? 0)) }
+    }
     private var canSave: Bool { sharing.count > 1 && grandTotal > 0 && owedToMe > 0 }
 
     var body: some View {
         NavigationStack {
             Group {
                 if let sent {
-                    SentSplitView(split: sent, onNewSplit: {
-                        replacing = sent.id
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { self.sent = nil }
-                    })
+                    SentSplitView(split: sent, changed: SplitService.changedPayment(for: service.splits.first { $0.id == sent.id } ?? sent, in: store.transactions),
+                                  onNewSplit: { splitAgain(sent.id) }, onDelete: { if opening == nil { splitAgain(sent.id) } else { dismiss() } })
                         .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 } else {
                     compose.transition(.opacity)
@@ -255,7 +263,7 @@ struct SplitSheet: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             Button(action: save) {
-                Text(owedToMe > 0 ? "Split and get back \(money(owedToMe))" : "Add someone to split with")
+                Text(toCollect > 0 ? "Split and get back \(money(toCollect))" : owedToMe > 0 ? "Save the new split" : "Add someone to split with")
                     .contentTransition(.numericText())
             }
             .buttonStyle(PrimaryButtonStyle())
@@ -285,10 +293,27 @@ struct SplitSheet: View {
         if chosen.isEmpty { chosen = Set(itemIDs) }
         for item in allItems where prices[item.id] == nil { prices[item.id] = item.price ?? 0 }
         // Pick up where you left off if these items were split already.
+        if sent == nil { sent = opening }
         if sent == nil, let latest = service.splits(for: itemIDs + [transactionID]).first { sent = latest }
         // A receipt's even split was filed under the payment; one by item, under its things.
         if let sent, allItems.count > 1, !sent.itemIDs.contains(transactionID) { mode = .byItem }
         withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.8)) { appeared = true }
+        #if DEBUG
+        // `-demo-again` presses Split again, and `-demo-again-save` saves it too.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let sent, arguments.contains("-demo-again") || arguments.contains("-demo-again-save") {
+            splitAgain(sent.id)
+            if arguments.contains("-demo-again-save") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { save() } }
+        }
+        #endif
+    }
+
+    /// Back to choosing, with the same people picked.
+    private func splitAgain(_ id: String) {
+        replacing = id
+        let before = Set((replaced?.shares ?? [:]).filter { $0.value.cents > 0 }.keys)
+        sharing = everyone.map(\.id).filter { sharing.contains($0) || before.contains($0) }
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { sent = nil }
     }
 
     private func toggle(_ person: SplitPerson) {
@@ -330,7 +355,8 @@ struct SplitSheet: View {
         guard canSave else { return }
         let emojis = String((byItem ? items : allItems).map { emoji($0) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(4).joined())
         let split = service.record(title: title, method: transaction.map(Self.method) ?? "Apple Pay", people: people,
-                                   itemIDs: lines.map(\.id), emojis: emojis, totals: totals, replacing: replacing)
+                                   itemIDs: lines.map(\.id), emojis: emojis, totals: totals,
+                                   bill: transaction.flatMap { $0.cents > 0 ? $0.cents : nil } ?? grandTotal, replacing: replacing)
         replacing = nil
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { sent = split }
     }
@@ -625,8 +651,13 @@ private struct PersonBubble: View {
 /// Each friend's share: ask for it in Messages, then mark it paid when the money arrives.
 struct SentSplitView: View {
     let split: SentSplit
+    /// The payment, when its amount changed after this split.
+    var changed: Payment? = nil
     var onNewSplit: (() -> Void)? = nil
+    /// After deleting; closes the page when not given.
+    var onDelete: (() -> Void)? = nil
     @ObservedObject private var service = SplitService.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @State private var shown = false
     @State private var composing: Asking?
@@ -640,12 +671,13 @@ struct SentSplitView: View {
 
     private var current: SentSplit { service.splits.first { $0.id == split.id } ?? split }
     private var friends: [SplitPerson] { current.people.filter { !$0.isMe && current.shares[$0.id] != nil } }
-    private var paidCents: Int { current.shares.values.filter(\.isPaid).reduce(0) { $0 + $1.cents } }
+    private var paidCents: Int { current.shares.values.reduce(0) { $0 + min($1.paidCents, $1.cents) } }
     private var owedCents: Int { current.shares.values.reduce(0) { $0 + $1.cents } }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
+                if let changed { changedNote(changed) }
                 progress
                 VStack(spacing: 12) {
                     ForEach(Array(friends.enumerated()), id: \.element.id) { index, person in
@@ -661,8 +693,8 @@ struct SentSplitView: View {
                         .font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.horizontal, 12)
                 }
                 HStack(spacing: 28) {
-                    // Once someone has paid, starting over would lose what they paid.
-                    if let onNewSplit, paidCents == 0 { Button("Split again", systemImage: "arrow.counterclockwise", action: onNewSplit).foregroundStyle(Theme.accent) }
+                    // What friends already paid is carried over. The note above has its own button.
+                    if let onNewSplit, changed == nil { Button("Split again", systemImage: "arrow.counterclockwise", action: onNewSplit).foregroundStyle(Theme.accent) }
                     Button("Delete split", systemImage: "trash") { confirmingDelete = true }.foregroundStyle(Theme.danger)
                 }
                 .font(.subheadline.weight(.semibold)).buttonStyle(.plain).padding(.top, 4)
@@ -678,7 +710,7 @@ struct SentSplitView: View {
         .confirmationDialog("Delete this split?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete split", role: .destructive) {
                 service.delete(current.id)
-                if let onNewSplit { onNewSplit() } else { dismiss() }
+                if let onDelete { onDelete() } else { dismiss() }
             }
         } message: {
             Text("The payment stays. Who owes what for it is removed.")
@@ -687,13 +719,33 @@ struct SentSplitView: View {
 
     /// Opens Messages to this friend with what they owe and the receipt picture.
     private func ask(_ person: SplitPerson, _ share: SplitShare) {
+        let amount = String(format: "%d.%02d", share.owedCents / 100, share.owedCents % 100)
         let me = UserDefaults.standard.string(forKey: "split-my-name")
         let card = SplitRequestCard(title: current.title, emojis: current.emojis, date: current.createdAt,
-                                    amount: share.total, friend: person.name, from: me)
+                                    amount: amount, friend: person.name, from: me)
         composing = Asking(person: person, draft: MessageDraft(
             recipients: service.contact(for: person).map { [$0] } ?? [],
-            body: MoneyMessage.share(friend: person.name, from: me, title: current.title, emojis: current.emojis, amount: share.total),
+            body: MoneyMessage.share(friend: person.name, from: me, title: current.title, emojis: current.emojis, amount: amount),
             image: card.png()))
+    }
+
+    /// The amount was edited after splitting: says so, and offers to share out the new one.
+    private func changedNote(_ tx: Payment) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("This payment is now \(money(tx.cents))", systemImage: "exclamationmark.circle.fill")
+                .font(.headline).foregroundStyle(Theme.coral)
+            Text("You split \(money(current.bill ?? current.totalCents)), so these shares are out of date."
+                 + (current.shares.values.contains { $0.paidCents > 0 } ? " What friends already paid will still count." : ""))
+                .font(.subheadline).foregroundStyle(Theme.ink)
+            if let onNewSplit {
+                Button("Split \(money(tx.cents)) again", action: onNewSplit)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityIdentifier("split-changed-again")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .cardSurface(22)
     }
 
     private var progress: some View {
@@ -733,15 +785,27 @@ struct SentSplitView: View {
                     StatusChip(share: share)
                 }
                 Spacer()
-                Text("$\(share.total)").font(Theme.number(20)).monospacedDigit()
+                Text(money(share.isPaid ? share.cents : share.owedCents)).font(Theme.number(20)).monospacedDigit()
                     .foregroundStyle(share.isPaid ? Theme.accent : Theme.ink)
             }
-            if share.isPaid {
+            if share.overpaidCents > 0 {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(person.name) paid \(money(share.paidCents)). That's \(money(share.overpaidCents)) more than their share.")
+                        .font(.subheadline).foregroundStyle(Theme.ink)
+                    Button("I gave back \(money(share.overpaidCents))") { withAnimation(.spring) { service.markReturned(split: current.id, person: person.id) } }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).buttonStyle(PressableStyle())
+                        .padding(.horizontal, 18).frame(minHeight: 44).background(Theme.softGreen, in: Capsule())
+                        .accessibilityIdentifier("split-returned-\(person.name)")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else if share.isPaid {
                 Button("Not paid after all") { withAnimation(.spring) { service.markUnpaid(split: current.id, person: person.id) } }
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary).buttonStyle(.plain)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                HStack(spacing: 8) {
+                // Side by side, or one above the other at the largest text sizes, so neither is cut off.
+                let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                row {
                     Button { ask(person, share) } label: {
                         Label(share.status == "requested" ? "Ask again" : "Ask in Messages", systemImage: "message.fill")
                             .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)

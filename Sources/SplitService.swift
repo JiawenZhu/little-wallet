@@ -84,6 +84,17 @@ struct SplitShare: Codable, Equatable {
     /// "sent" (saved, not asked yet), "requested" or "paid". Splits from earlier versions may also say "opened".
     var status: String
     var paidVia: String?
+    /// Cents this friend had already paid when the bill was split again. Nil when it wasn't, or nobody had paid.
+    var paidBefore: Int? = nil
+
+    var cents: Int { Int(((Double(total) ?? 0) * 100).rounded()) }
+    var isPaid: Bool { status == "paid" }
+    /// What they have handed over so far.
+    var paidCents: Int { isPaid ? max(cents, paidBefore ?? 0) : paidBefore ?? 0 }
+    /// What they still owe.
+    var owedCents: Int { max(0, cents - paidCents) }
+    /// Paid beyond their share, because the bill came down after they paid. Yours to give back.
+    var overpaidCents: Int { max(0, paidCents - cents) }
 }
 
 /// A bill that was split: kept on the phone so you can see who has paid.
@@ -98,8 +109,10 @@ struct SentSplit: Identifiable, Codable, Equatable {
     var shares: [String: SplitShare]
     /// What was bought, as emoji, for the message.
     var emojis: String? = nil
+    /// What the payment came to when it was split, in cents. Splits from earlier versions don't have it.
+    var bill: Int? = nil
 
-    var paidCount: Int { shares.values.filter { $0.status == "paid" }.count }
+    var paidCount: Int { shares.values.filter(\.isPaid).count }
     var isSettled: Bool { !shares.isEmpty && paidCount == shares.count }
 }
 
@@ -160,6 +173,20 @@ final class SplitService: ObservableObject {
         let found = splits(for: itemIDs)
         guard !found.isEmpty else { return nil }
         return found.allSatisfy(\.isSettled) ? .settled : .waiting
+    }
+
+    /// The payment a split belongs to, while it's still in the wallet.
+    static func payment(for split: SentSplit, in payments: [Payment]) -> Payment? {
+        let lines = Set(split.itemIDs)
+        return payments.first { !lines.isDisjoint(with: $0.splitIDs) }
+    }
+
+    /// The payment, when its amount changed after it was split, so the shares no longer fit. Nil when they do.
+    static func changedPayment(for split: SentSplit, in payments: [Payment]) -> Payment? {
+        guard let tx = payment(for: split, in: payments), tx.cents > 0 else { return nil }
+        // Before the bill was saved with the split, only a split of the whole payment shows what it was.
+        guard let bill = split.bill ?? (split.itemIDs.contains(tx.id) ? split.totalCents : nil) else { return nil }
+        return bill == tx.cents ? nil : tx
     }
 
     @discardableResult
@@ -229,14 +256,29 @@ final class SplitService: ObservableObject {
         guard let index = splits.firstIndex(where: { $0.id == id }), splits[index].shares[person]?.isPaid == true else { return }
         splits[index].shares[person]?.status = "requested"
         splits[index].shares[person]?.paidVia = nil
+        // Paid in full before splitting again: that payment is the one being taken back.
+        if let share = splits[index].shares[person], (share.paidBefore ?? 0) >= share.cents { splits[index].shares[person]?.paidBefore = nil }
+        saveSplits()
+    }
+
+    /// You returned what a friend had paid beyond their share. Someone no longer on the bill leaves the split.
+    func markReturned(split id: String, person: String) {
+        guard let index = splits.firstIndex(where: { $0.id == id }), let share = splits[index].shares[person], share.overpaidCents > 0 else { return }
+        if share.cents > 0 {
+            splits[index].shares[person]?.paidBefore = nil
+        } else {
+            splits[index].shares[person] = nil
+            splits[index].people.removeAll { $0.id == person }
+        }
         saveSplits()
     }
 
     /// Saves a split: each friend's exact share in cents, ready to ask for.
-    /// Splitting again passes the old split's id, so nobody owes for the same bill twice.
+    /// Splitting again passes the old split's id, so nobody owes for the same bill twice, and what friends already
+    /// paid counts towards their new share. `bill` is the payment's amount in cents, to notice when it changes.
     @discardableResult
     func record(title: String, method: String, people: [SplitPerson], itemIDs: [UUID], emojis: String,
-                     totals: [String: Int], replacing old: String? = nil) -> SentSplit {
+                     totals: [String: Int], bill: Int? = nil, replacing old: String? = nil) -> SentSplit {
         let id = "s" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16).lowercased()
         var shares: [String: SplitShare] = [:]
         for person in people where !person.isMe {
@@ -245,10 +287,21 @@ final class SplitService: ObservableObject {
             shares[person.id] = SplitShare(name: person.name, total: String(format: "%d.%02d", cents / 100, cents % 100),
                                            status: "sent")
         }
+        var people = people
+        if let before = old.flatMap({ id in splits.first { $0.id == id } }) {
+            for (person, share) in before.shares where share.paidCents > 0 {
+                // Someone who paid and is no longer on the bill stays until they get it back.
+                var new = shares[person] ?? SplitShare(name: share.name, total: "0.00", status: "sent")
+                new.paidBefore = share.paidCents
+                if new.owedCents == 0 { new.status = "paid"; new.paidVia = share.paidVia }
+                shares[person] = new
+                if !people.contains(where: { $0.id == person }) { people += before.people.filter { $0.id == person } }
+            }
+        }
         let total = totals.values.reduce(0, +)
         let split = SentSplit(id: id, title: title, method: method, createdAt: .now,
                               total: String(format: "%d.%02d", total / 100, total % 100), itemIDs: itemIDs,
-                              people: people, shares: shares, emojis: emojis)
+                              people: people, shares: shares, emojis: emojis, bill: bill)
         if let old { splits.removeAll { $0.id == old } }
         splits.append(split)
         saveSplits()
@@ -291,9 +344,7 @@ extension SplitService {
         var back: [UUID: Int] = [:]
         for split in splits {
             guard let tx = split.itemIDs.lazy.compactMap({ owner[$0] }).first else { continue }
-            let paid = split.shares.values.filter { $0.status == "paid" }
-                .reduce(0) { $0 + Int(((Double($1.total) ?? 0) * 100).rounded()) }
-            back[tx, default: 0] += paid
+            back[tx, default: 0] += split.shares.values.reduce(0) { $0 + $1.paidCents }
         }
         return payments.map { tx in
             var tx = tx
