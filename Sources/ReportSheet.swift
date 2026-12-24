@@ -160,7 +160,7 @@ struct ReportSheet: View {
                                 }
                                 GeometryReader { geo in
                                     Capsule().fill(Theme.line.opacity(0.5)).overlay(alignment: .leading) {
-                                        Capsule().fill(group.category.barColor.gradient).frame(width: max(6, geo.size.width * group.total / top))
+                                        Capsule().fill(group.category.barColor.gradient).frame(width: group.total < 0 ? 0 : max(6, geo.size.width * group.total / top))
                                     }
                                 }
                                 .frame(height: 6)

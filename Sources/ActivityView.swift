@@ -17,7 +17,7 @@ struct PaymentFilter: Equatable {
             if let card, tx.card != card { return false }
             guard !wanted.isEmpty else { return true }
             // Every word has to show up somewhere: the shop, an item, the note, the card, the category or the amount.
-            let text = ([tx.merchant, tx.note ?? "", tx.card, tx.category.title, String(format: "$%.2f", tx.amount), dollars(tx.amount)] + tx.items.map(\.name))
+            let text = ([tx.isRefund ? "refund" : "", tx.merchant, tx.note ?? "", tx.card, tx.category.title, String(format: "$%.2f", tx.amount), dollars(tx.amount)] + tx.items.map(\.name))
                 .joined(separator: " ")
             let plain = Self.plain(text)
             return wanted.allSatisfy { plain.contains($0) }
@@ -120,11 +120,11 @@ struct ActivityView: View {
             Button("Edit", systemImage: "pencil") { editing = tx }.tint(Color(hex: "#5D675E"))
         }
         .swipeActions(edge: .leading) {
-            Button("Split", systemImage: "person.2") { splitting = tx }.tint(Color(hex: "#2F5D46"))
+            if !tx.isRefund { Button("Split", systemImage: "person.2") { splitting = tx }.tint(Color(hex: "#2F5D46")) }
         }
         .contextMenu {
             Button(tx.cents == 0 ? "Add amount" : "Edit", systemImage: "pencil") { editing = tx }
-            Button("Split the bill", systemImage: "person.2") { splitting = tx }
+            if !tx.isRefund { Button("Split the bill", systemImage: "person.2") { splitting = tx } }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { deleting = tx }
         }

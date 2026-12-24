@@ -179,12 +179,12 @@ struct Analyst {
 
     func byMerchant(_ period: Period) -> [(name: String, amount: Double, count: Int)] {
         Dictionary(grouping: payments(in: period), by: { $0.merchant })
-            .map { ($0.key, $0.value.reduce(0) { $0 + $1.spent }, $0.value.count) }
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.spent }, $0.value.filter { !$0.isRefund }.count) }
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
     }
 
     func biggest(_ period: Period, limit: Int = 3) -> [Payment] {
-        Array(payments(in: period).sorted { $0.spent > $1.spent }.prefix(limit))
+        Array(payments(in: period).filter { !$0.isRefund }.sorted { $0.spent > $1.spent }.prefix(limit))
     }
 
     /// Every payment ever made at a shop whose name contains `shop`.
@@ -200,6 +200,14 @@ struct Analyst {
         return max(1, (calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: end).day ?? 0) + 1)
     }
 
+    /// "3 payments and 1 refund"
+    private func counted(_ list: [Payment]) -> String {
+        let back = list.filter(\.isRefund).count, bought = list.count - back
+        let parts = [bought > 0 || back == 0 ? "\(bought) \(bought == 1 ? "payment" : "payments")" : nil,
+                     back > 0 ? "\(back) \(back == 1 ? "refund" : "refunds")" : nil]
+        return parts.compactMap { $0 }.joined(separator: " and ")
+    }
+
     // MARK: - Answers
 
     func answer(_ intent: AskIntent) -> Insight {
@@ -210,7 +218,7 @@ struct Analyst {
             let what = merchant.map { "at \($0)" } ?? category.map { "on \($0.title.lowercased())" } ?? ""
             let text = list.isEmpty
                 ? "Nothing spent \(what) \(period.phrase(now: now, calendar: calendar))."
-                : "You spent \(dollars(sum)) \(what) \(period.phrase(now: now, calendar: calendar)), across \(list.count) \(list.count == 1 ? "payment" : "payments")."
+                : "You spent \(dollars(sum)) \(what) \(period.phrase(now: now, calendar: calendar)), across \(counted(list))."
             var insight = Insight(headline: dollars(sum), text: Self.tidy(text))
             if category == nil, merchant == nil {
                 insight.rows = categoryRows(period, limit: 4)
@@ -238,8 +246,8 @@ struct Analyst {
 
         case let .categories(period):
             let split = byCategory(period)
-            guard let top = split.first else { return Insight(text: "No spending \(period.phrase(now: now, calendar: calendar)) yet.") }
-            let sum = split.reduce(0) { $0 + $1.amount }
+            guard let top = split.first, top.amount > 0 else { return Insight(text: "No spending \(period.phrase(now: now, calendar: calendar)) yet.") }
+            let sum = split.reduce(0) { $0 + max(0, $1.amount) }
             let percent = Int((top.amount / max(sum, 0.01) * 100).rounded())
             var insight = Insight(headline: top.category.title,
                                   text: "\(top.category.title) took the most \(period.phrase(now: now, calendar: calendar)): \(dollars(top.amount)), \(percent)% of \(dollars(sum)).",
@@ -251,7 +259,7 @@ struct Analyst {
             return insight
 
         case let .merchants(period):
-            let shops = byMerchant(period)
+            let shops = byMerchant(period).filter { $0.amount > 0 }
             guard let top = shops.first else { return Insight(text: "No spending \(period.phrase(now: now, calendar: calendar)) yet.") }
             let most = shops.prefix(5).map(\.amount).max() ?? 1
             var insight = Insight(headline: top.name,
@@ -270,15 +278,15 @@ struct Analyst {
             let what = category.map { " on \($0.title.lowercased())" } ?? ""
             let change = b > 0 ? (a - b) / b : 0
             let text: String
-            if b == 0 { text = "Nothing\(what) \(before.phrase(now: now, calendar: calendar)) to compare with; \(dollars(a)) \(period.phrase(now: now, calendar: calendar))." }
+            if b <= 0 { text = "Nothing\(what) \(before.phrase(now: now, calendar: calendar)) to compare with; \(dollars(a)) \(period.phrase(now: now, calendar: calendar))." }
             else if abs(change) < 0.05 { text = "About the same\(what): \(dollars(a)) \(period.phrase(now: now, calendar: calendar)) and \(dollars(b)) \(before.phrase(now: now, calendar: calendar))." }
             else {
                 text = "\(change > 0 ? "Up" : "Down") \(Int((abs(change) * 100).rounded()))%\(what): \(dollars(a)) \(period.phrase(now: now, calendar: calendar)) against \(dollars(b)) \(before.phrase(now: now, calendar: calendar))."
             }
             let most = max(a, b, 0.01)
-            var insight = Insight(headline: b == 0 ? dollars(a) : (change >= 0 ? "+" : "−") + dollars(abs(a - b)), text: text, rows: [
-                InsightRow(emoji: "📅", title: period.phrase(now: now, calendar: calendar).replacingOccurrences(of: "in ", with: "").capitalizedFirst, value: dollars(a), share: a / most),
-                InsightRow(emoji: "🗓️", title: before.phrase(now: now, calendar: calendar).replacingOccurrences(of: "in ", with: "").capitalizedFirst, value: dollars(b), share: b / most),
+            var insight = Insight(headline: b <= 0 ? dollars(a) : (change >= 0 ? "+" : "−") + dollars(abs(a - b)), text: text, rows: [
+                InsightRow(emoji: "📅", title: period.phrase(now: now, calendar: calendar).replacingOccurrences(of: "in ", with: "").capitalizedFirst, value: dollars(a), share: max(0, a) / most),
+                InsightRow(emoji: "🗓️", title: before.phrase(now: now, calendar: calendar).replacingOccurrences(of: "in ", with: "").capitalizedFirst, value: dollars(b), share: max(0, b) / most),
             ])
             if category == nil, let mover = biggestMover(period) {
                 insight.followUps = [AskQuestion(text: "Why is \(mover.title.lowercased()) up?", symbol: "magnifyingglass", intent: .compare(period, mover))]
@@ -286,10 +294,10 @@ struct Analyst {
             return insight
 
         case let .habit(shop):
-            let list = visits(shop)
+            let every = visits(shop), list = every.filter { !$0.isRefund }
             guard let last = list.first else { return Insight(text: "No payments at \(shop) yet.") }
-            let sum = list.reduce(0) { $0 + $1.spent }
-            let month = payments(in: .thisMonth, merchant: shop).count
+            let sum = every.reduce(0) { $0 + $1.spent }
+            let month = payments(in: .thisMonth, merchant: shop).filter { !$0.isRefund }.count
             var insight = Insight(headline: "\(list.count)×",
                                   text: "You've paid at \(last.merchant) \(list.count) \(list.count == 1 ? "time" : "times") (\(month) this month), \(dollars(sum)) in all, about \(dollars(sum / Double(list.count))) a visit. Last time was \(last.date.formatted(.relative(presentation: .named))).",
                                   rows: list.prefix(4).map(row))
@@ -306,7 +314,7 @@ struct Analyst {
             let list = payments(in: period).sorted { $0.date > $1.date }
             return Insight(headline: dollars(list.reduce(0) { $0 + $1.spent }),
                            text: list.isEmpty ? "Nothing bought \(period.phrase(now: now, calendar: calendar))."
-                               : "\(list.count) \(list.count == 1 ? "payment" : "payments") \(period.phrase(now: now, calendar: calendar)).",
+                               : "\(counted(list)) \(period.phrase(now: now, calendar: calendar)).",
                            rows: list.prefix(6).map(row))
 
         case .owed:
@@ -348,7 +356,7 @@ struct Analyst {
         let split = byCategory(period)
         let most = split.first?.amount ?? 1
         return split.prefix(limit).map {
-            InsightRow(image: $0.category.asset, emoji: $0.category.emoji, title: $0.category.title, value: dollars($0.amount), share: $0.amount / max(most, 0.01))
+            InsightRow(image: $0.category.asset, emoji: $0.category.emoji, title: $0.category.title, value: dollars($0.amount), share: max(0, $0.amount) / max(most, 0.01))
         }
     }
 

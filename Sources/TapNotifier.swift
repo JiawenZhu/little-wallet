@@ -12,8 +12,8 @@ enum TapNotifier {
             content.title = "\(payment.merchant) — how much was it?"
             content.body = "Apple Pay didn't share the amount for this one. Tap to add it."
         } else {
-            content.title = "You spent \(payment.formattedAmount) at \(payment.merchant)"
-            content.body = "\(payment.card.isEmpty ? "" : "\(payment.card) · ")\(dollars(monthSoFar)) spent so far in \(payment.date.formatted(.dateTime.month(.wide))). Tap to see it or split it."
+            content.title = payment.isRefund ? "\(payment.unsignedAmount) back from \(payment.merchant)" : "You spent \(payment.formattedAmount) at \(payment.merchant)"
+            content.body = "\(payment.card.isEmpty ? "" : "\(payment.card) · ")\(dollars(monthSoFar)) spent so far in \(payment.date.formatted(.dateTime.month(.wide))). Tap to see it\(payment.isRefund ? "" : " or split it")."
         }
         content.sound = nil
         content.threadIdentifier = "taps"

@@ -117,7 +117,7 @@ struct MonthPicker: View {
                                 Spacer()
                                 if start == thisMonth { Circle().fill(on ? .white : Theme.accent).frame(width: 6, height: 6) }
                             }
-                            Text(value > 0 ? shortDollars(value) : "—").font(.caption.weight(.semibold)).monospacedDigit().opacity(0.8)
+                            Text(value != 0 ? shortDollars(value) : "—").font(.caption.weight(.semibold)).monospacedDigit().opacity(0.8)
                             GeometryReader { geo in
                                 Capsule().fill(on ? .white.opacity(0.3) : Theme.line.opacity(0.6))
                                     .overlay(alignment: .leading) {
@@ -175,9 +175,7 @@ struct CategoryMonthSheet: View {
     }
     private var shown: [Payment] { payments(category, in: month).sorted { $0.date > $1.date } }
     private var total: Double { shown.reduce(0) { $0 + $1.spent } }
-    private var monthTotal: Double {
-        all.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }.reduce(0) { $0 + $1.spent }
-    }
+    private var monthTotal: Double { all.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }.grossSpent }
     private var lastMonth: Double {
         let before = calendar.date(byAdding: .month, value: -1, to: month)!
         return payments(category, in: before).reduce(0) { $0 + $1.spent }
@@ -228,7 +226,7 @@ struct CategoryMonthSheet: View {
                             HStack(spacing: 6) {
                                 CategoryIcon(category: option, size: 22)
                                 Text(option.short).font(.subheadline.weight(.semibold))
-                                if value > 0 && !on {
+                                if value != 0 && !on {
                                     Text(shortDollars(value)).font(.caption.weight(.bold)).foregroundStyle(Theme.secondary)
                                 }
                             }
@@ -251,7 +249,7 @@ struct CategoryMonthSheet: View {
     }
 
     private var header: some View {
-        let share = monthTotal > 0 ? total / monthTotal : 0
+        let share = monthTotal > 0 ? max(0, total / monthTotal) : 0
         let change = total - lastMonth
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
@@ -273,7 +271,7 @@ struct CategoryMonthSheet: View {
             HStack(spacing: 8) {
                 fact("\(shown.count)", shown.count == 1 ? "payment" : "payments")
                 fact("\(Int((share * 100).rounded()))%", "of the month")
-                if lastMonth > 0 || total > 0 {
+                if lastMonth != 0 || total != 0 {
                     fact((change >= 0 ? "+" : "−") + shortDollars(abs(change)), "vs last month",
                          tint: change > 0 ? Theme.coral : Theme.accent)
                 }

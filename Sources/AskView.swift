@@ -284,6 +284,8 @@ enum Penny {
         let fact: String
         if analyst.payments.isEmpty {
             fact = "Once you pay with Apple Pay or add a payment, I can tell you where your money goes."
+        } else if spent < 0 {
+            fact = "More money came back than you spent so far in \(month)."
         } else if spent == 0 {
             fact = "Nothing spent yet in \(month) — a quiet start."
         } else if let top = analyst.byCategory(.thisMonth).first {

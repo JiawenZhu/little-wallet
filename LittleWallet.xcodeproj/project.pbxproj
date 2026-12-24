@@ -48,6 +48,7 @@
 		9AA5627D7E96BE3FFBB0ED11 /* ReceiptScanSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F2AD74B076E606E4D8F1D1 /* ReceiptScanSheet.swift */; };
 		9BDFBE36B66957E599F43C4D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A5B2299D2CEF64DC3CE97B62 /* Assets.xcassets */; };
 		A1413A898B20C8A88D85821F /* ReceiptReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272776E5FC9AFC7A42BF94A3 /* ReceiptReader.swift */; };
+		A2461867D425488F78BB0306 /* RefundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD2FD7A774455EAF169455DA /* RefundTests.swift */; };
 		A88AE6828471AD8DB439C9C0 /* AquariumScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65623C6291A964B0B6295007 /* AquariumScene.swift */; };
 		ABE9B6DF512338257A9DB423 /* ReceiptVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593EB9322A3A744DDF00DDD7 /* ReceiptVault.swift */; };
 		B3F29CBC2FD9B93C7F1DF1BF /* LittleWalletApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0EA33B1A0E56DDC3A27F18 /* LittleWalletApp.swift */; };
@@ -137,6 +138,7 @@
 		D5F2AD74B076E606E4D8F1D1 /* ReceiptScanSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiptScanSheet.swift; sourceTree = "<group>"; };
 		D83D30917F2477599B528510 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		DA508F272E9A010BBC5EC338 /* SplitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitService.swift; sourceTree = "<group>"; };
+		DD2FD7A774455EAF169455DA /* RefundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefundTests.swift; sourceTree = "<group>"; };
 		E9E1138673C8F86EF1F95405 /* GetPaidTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetPaidTests.swift; sourceTree = "<group>"; };
 		EA3D9C1E545FF97DE36E26A8 /* AddPaymentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddPaymentSheet.swift; sourceTree = "<group>"; };
 		EC03CE8E23A8143B235DA42C /* ChangedSplitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangedSplitTests.swift; sourceTree = "<group>"; };
@@ -223,6 +225,7 @@
 				64B299A72B32D784FB4A5755 /* PennyMemoryTests.swift */,
 				10D0986F3F9221D052BB5D27 /* ReceiptTests.swift */,
 				1ECE8174C655B14EB99BB53D /* RecurringTests.swift */,
+				DD2FD7A774455EAF169455DA /* RefundTests.swift */,
 				1509EDE56DC986B503657421 /* RegressionTests.swift */,
 				F078937A2424E8F2B8B185D4 /* ReportTests.swift */,
 				62B185685F7AE2C4D9E5BFD9 /* ThemeTests.swift */,
@@ -346,6 +349,7 @@
 				0A367EF08E2658876E029655 /* PennyMemoryTests.swift in Sources */,
 				14F6F1812E3DD34657CB9364 /* ReceiptTests.swift in Sources */,
 				89E1C138E26A4360AE7C76C3 /* RecurringTests.swift in Sources */,
+				A2461867D425488F78BB0306 /* RefundTests.swift in Sources */,
 				3FFA731E404B292388532E19 /* RegressionTests.swift in Sources */,
 				1CBEFC904485B9A26307A185 /* ReportTests.swift in Sources */,
 				14C6C8660096623F7BE2FD44 /* ThemeTests.swift in Sources */,

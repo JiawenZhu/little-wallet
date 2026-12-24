@@ -119,7 +119,7 @@ struct MonthHero: View {
                 let by = drag.translation.width > 0 ? -1 : 1
                 if by < 0 || !pace.isCurrentMonth { shift(by) }
             })
-            if pace.total > 0 || hasLast { if Theme.style.isScenic { scene } else { chart } }
+            if pace.total != 0 || hasLast { if Theme.style.isScenic { scene } else { chart } }
         }
         .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 16)
         .background { cardColour }
@@ -139,7 +139,7 @@ struct MonthHero: View {
             let last = pace.previous.last { $0.day <= day }?.total ?? 0
             return Text(day > pace.through ? "\(lastName) \(day): \(dollars(last))" : "Through \(name) \(day)\(hasLast ? " · \(lastName): \(dollars(last))" : "")")
         }
-        return Text(pace.comparison(lastName: lastName) ?? (pace.total > 0 ? "\(dollars(pace.total / Double(max(1, pace.through)))) a day on average" : "Nothing spent yet"))
+        return Text(pace.comparison(lastName: lastName) ?? (pace.total > 0 ? "\(dollars(pace.total / Double(max(1, pace.through)))) a day on average" : pace.total < 0 ? "More came back than you spent" : "Nothing spent yet"))
     }
 
     private func arrow(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -221,17 +221,16 @@ struct MonthHero: View {
 
     /// What each lantern stands for, up to the day under your finger. They keep their places while you slide.
     private var lamps: [(category: SpendCategory, spent: Double)] {
-        let whole = payments.reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }
+        let whole = payments.spentByCategory
         let top = whole.filter { $0.value > 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }.prefix(5).map(\.key)
         guard let day else { return top.map { ($0, whole[$0] ?? 0) } }
-        let soFar = payments.filter { min(Calendar.current.component(.day, from: $0.date), pace.through) <= day }
-            .reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }
+        let soFar = payments.filter { min(Calendar.current.component(.day, from: $0.date), pace.through) <= day }.spentByCategory
         return top.map { ($0, max(0, soFar[$0] ?? 0)) }
     }
 
     private var lanterns: some View {
         let lamps = lamps
-        let most = max(0.01, payments.reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }.values.max() ?? 0)
+        let most = max(0.01, payments.spentByCategory.values.max() ?? 0)
         return SceneCanvas(running: running) { LanternScene(size: $0) } update: { [finger, treat] scene in
             scene.treat = treat
             scene.lamps = lamps.map { LanternScene.Lamp(category: $0.category, icon: $0.category.info.icon, share: min(1, $0.spent / most)) }

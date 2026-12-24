@@ -41,10 +41,10 @@ Suggested entry:
 - **Privacy and review:** the previously published App Privacy URL was still the Little Fridge privacy policy at the last inspection. Review the policy, privacy labels, age rating, third-party services, and actual data flows for Little Wallet before submitting. Do not guess privacy declarations or claim the app is ready for review merely because a build is valid.
 - **User control:** preserve unrelated work, and do not submit for App Review, publish, or alter monetization as an incidental side effect. Ask only when a necessary decision or authorization is genuinely missing.
 
-## Current state — 2026-12-23
+## Current state — 2026-12-24
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 123 tests passed on the iPhone 17 simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 134 tests passed on the iPhone 17 simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,15 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-24 — Claude Code (8-hourly run) — Refunds
+- Changed: Type it starts with Spent or Refund. A refund is saved as a payment with a negative amount, dated when the money came back; the saved format is the same. It lowers the month, chart, category, card, report, CSV and Penny's answers, shows as "Refund" in lists and the PDF, and can be searched with "refund". Refunds can't be split or repeat, and a payment that's split or added by a bill can't be turned into one.
+- A category with more refunds than spending shows below zero, without a share; other shares are of the categories above zero. Averages, visits and biggest purchases leave refunds out.
+- An Apple Pay tap or `littlewallet://pay` link whose amount starts with a minus is saved as a refund; before, the minus was dropped and it counted as spending. Whether iOS ever sends one for a return is not known.
+- Verified: `scripts/test.sh`, 134 tests passed, 11 of them new (`RefundTests`). Screenshots in light, dark and `accessibility-large` (iPhone 17 and 17e), and Home and Activity in Aquarium and Night Market. The form's own Save was run with `-demo-refund-save`: the refund showed in Activity and lowered the totals.
+- Not done / caveats: nobody was there, so the Spent/Refund switch was not tapped by hand, and editing a payment into a refund was only read through. Not looked at on iPad. The exported PDF was not opened. An older version of the app would show a refund as $0 spent.
+- Next: refunds by voice or receipt, Refund from a payment's details, "26 payments" in Activity and Reports still counts refunds as payments.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-23 — Claude Code — One-tap Apple Cash request
 - Changed: after a one-time setup, Request in Ask starts a shortcut that hands the friend and the amount to Apple's Request Payment. The person checks and sends it. Without the shortcut, the steps for Messages are still there.

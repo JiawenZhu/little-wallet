@@ -39,6 +39,7 @@ struct Payment: Identifiable, Codable, Equatable {
     var id = UUID()
     var date: Date = .now
     var merchant: String
+    /// Negative when it's a refund. The items on a refund keep ordinary, positive prices.
     var amount: Double
     var currencySymbol = "$"
     /// The card's name as Wallet reports it ("Apple Card", "Chase Sapphire"), or "Cash".
@@ -58,9 +59,13 @@ struct Payment: Identifiable, Codable, Equatable {
     }
 
     var cents: Int { Int((amount * 100).rounded()) }
-    /// What it really cost you: the amount less what friends paid back.
-    var spent: Double { max(0, amount - (paidBack ?? 0)) }
-    var formattedAmount: String { String(format: "%@%.2f", currencySymbol, amount) }
+    /// Money that came back from the shop. It lowers the month it's dated in.
+    var isRefund: Bool { cents < 0 }
+    /// What it really cost you: the amount less what friends paid back. Below zero for a refund.
+    var spent: Double { isRefund ? amount : max(0, amount - (paidBack ?? 0)) }
+    var formattedAmount: String { (isRefund ? "-" : "") + unsignedAmount }
+    /// "$24.20" for a refund too, where the words already say it came back.
+    var unsignedAmount: String { String(format: "%@%.2f", currencySymbol, abs(amount)) }
 
     /// Every id a split of this payment may be filed under: its lines, or the whole payment split evenly.
     var splitIDs: [UUID] { splitLines.map(\.id) + [id] }
@@ -70,13 +75,21 @@ struct Payment: Identifiable, Codable, Equatable {
         guard !items.isEmpty else { return [LineItem(id: id, name: merchant, quantity: 1, price: amount)] }
         let known = items.compactMap(\.price).reduce(0, +)
         let unpriced = items.filter { $0.price == nil }.reduce(0) { $0 + max(1, $1.quantity) }
-        let each = unpriced > 0 ? max(0, amount - known) / Double(unpriced) : 0
+        let each = unpriced > 0 ? max(0, abs(amount) - known) / Double(unpriced) : 0
         return items.map { item in
             var line = item
             if line.price == nil { line.price = each * Double(max(1, item.quantity)) }
+            if isRefund { line.price = line.price.map { -$0 } }
             return line
         }
     }
+}
+
+extension Array where Element == Payment {
+    /// What each category cost. Refunds can leave one below zero.
+    var spentByCategory: [SpendCategory: Double] { reduce(into: [:]) { $0[$1.category, default: 0] += $1.spent } }
+    /// All the categories above zero: what a category's share is a share of, so none is ever more than 100%.
+    var grossSpent: Double { spentByCategory.values.reduce(0) { $0 + Swift.max(0, $1) } }
 }
 
 /// Every payment, kept on the phone.
@@ -136,7 +149,7 @@ final class WalletStore: ObservableObject {
             // Or once without the amount and once with it: one payment, with the amount.
             let shop = name.isEmpty ? "Apple Pay" : name
             if let index = transactions.firstIndex(where: { $0.source == .tap && abs($0.date.timeIntervalSince(date)) < 120
-                && ($0.cents == 0) != (amount <= 0) && $0.merchant.caseInsensitiveCompare(shop) == .orderedSame }) {
+                && ($0.cents == 0) != (amount == 0) && $0.merchant.caseInsensitiveCompare(shop) == .orderedSame }) {
                 if transactions[index].cents == 0 {
                     transactions[index].amount = amount
                     if transactions[index].card.isEmpty { transactions[index].card = card.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -145,7 +158,7 @@ final class WalletStore: ObservableObject {
                 return transactions[index]
             }
         }
-        let tx = Payment(date: date, merchant: name.isEmpty ? (source == .tap ? "Apple Pay" : "Payment") : name, amount: max(0, amount),
+        let tx = Payment(date: date, merchant: name.isEmpty ? (source == .tap ? "Apple Pay" : "Payment") : name, amount: amount,
                              card: card.trimmingCharacters(in: .whitespacesAndNewlines),
                              category: category ?? .guess(merchant: name, items: items.map(\.name)),
                              source: source, items: items, note: note)
@@ -228,7 +241,8 @@ final class WalletStore: ObservableObject {
         guard url.scheme == "littlewallet", url.host == "pay",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
         let value = { (name: String) in items.first { $0.name == name }?.value }
-        add(merchant: value("merchant") ?? "", amount: Self.amount(value("amount") ?? ""), card: value("card") ?? "", source: .tap)
+        let written = value("amount") ?? ""
+        add(merchant: value("merchant") ?? "", amount: Self.amount(written) * (TapReader.isNegative(written) ? -1 : 1), card: value("card") ?? "", source: .tap)
         return true
     }
 
@@ -284,7 +298,7 @@ final class WalletStore: ObservableObject {
         if let saved = defaults.object(forKey: tapKey) as? Date, saved > (lastTapAt ?? .distantPast) { lastTapAt = saved }
         guard let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode([Payment].self, from: data) else { return 0 }
         // The other copy may have learned the amount of a tap that arrived blank here.
-        for tap in saved where tap.cents > 0 {
+        for tap in saved where tap.cents != 0 {
             guard let index = transactions.firstIndex(where: { $0.id == tap.id && $0.cents == 0 }) else { continue }
             transactions[index].amount = tap.amount
             if transactions[index].card.isEmpty { transactions[index].card = tap.card }

@@ -258,7 +258,7 @@ final class PennyChat: ObservableObject {
         guard let fact, let limit = PennyPlanner.amount(in: Self.withDollars(fact.lowercased())) else { return nil }
         let category = asked ?? SpendCategory.allCases.first { mentioned($0, fact.lowercased()) }
         let period = Period.find(in: text, now: analyst.now, calendar: analyst.calendar) ?? context.period ?? .thisMonth
-        let spent = Int((analyst.total(period, category: category) * 100).rounded())
+        let spent = max(0, Int((analyst.total(period, category: category) * 100).rounded()))
         let name = category?.title.lowercased() ?? "spending"
         let intent = AskIntent.total(period, category, nil)
         let phrase = period.phrase(now: analyst.now, calendar: analyst.calendar)

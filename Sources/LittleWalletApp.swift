@@ -67,6 +67,10 @@ extension WalletStore {
                 store.attachReceipt(photo, to: saved.id)
             }
         }
+        // Part of the Target trip, returned (`-demo-refund`).
+        if ProcessInfo.processInfo.arguments.contains("-demo-refund") {
+            store.add(merchant: "Target", amount: -24.20, date: max(now, at(0, 11)), card: "Debit", source: .manual)
+        }
         // Two bills still to come and one paused.
         let calendar = Calendar.current
         store.recurring = [

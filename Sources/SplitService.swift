@@ -353,7 +353,7 @@ extension SplitService {
         return payments.map { tx in
             var tx = tx
             let cents = back[tx.id] ?? 0
-            tx.paidBack = cents > 0 ? min(tx.amount, Double(cents) / 100) : nil
+            tx.paidBack = cents > 0 && !tx.isRefund ? min(tx.amount, Double(cents) / 100) : nil
             return tx
         }
     }

@@ -121,8 +121,8 @@ struct HomeView: View {
         let blank = payments.filter { $0.cents == 0 }
         let owed = SettleBalance.from(splits.splits).filter { $0.owed > 0 }
         // The tap you just made, with what it cost.
-        if let tap = payments.first(where: { $0.source == .tap && $0.cents > 0 && abs($0.date.timeIntervalSinceNow) < 600 }) {
-            notice("You spent \(tap.formattedAmount) at \(tap.merchant)", tap.card.isEmpty ? "Apple Pay · just now" : "\(tap.card) · just now",
+        if let tap = payments.first(where: { $0.source == .tap && $0.cents != 0 && abs($0.date.timeIntervalSinceNow) < 600 }) {
+            notice(tap.isRefund ? "\(tap.unsignedAmount) back from \(tap.merchant)" : "You spent \(tap.formattedAmount) at \(tap.merchant)", tap.card.isEmpty ? "Apple Pay · just now" : "\(tap.card) · just now",
                    "checkmark", warm: false) { opened = tap }
                 .accessibilityIdentifier("latest-tap")
         }
@@ -172,11 +172,12 @@ struct HomeView: View {
     // MARK: - Where it went
 
     private func breakdown(_ shown: [Payment]) -> some View {
-        let spent = shown.reduce(into: [SpendCategory: Double]()) { $0[$1.category, default: 0] += $1.spent }
-        let total = max(spent.values.reduce(0, +), 0.01)
-        // Every category with spending, even one that's hidden now, so the rows add up to the total.
-        let rows = spent.filter { $0.value > 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
-        let top = rows.first?.value ?? 1
+        let spent = shown.spentByCategory
+        let total = max(shown.grossSpent, 0.01)
+        // Every category with spending, even one that's hidden now, so the rows add up to the total. More refunds than
+        // spending leave one below zero, which has no share.
+        let rows = spent.filter { Int(($0.value * 100).rounded()) != 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
+        let top = max(rows.first?.value ?? 1, 0.01)
         let visible = allCategories ? rows : Array(rows.prefix(5))
         return VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Where it went", action: "Edit") { router.sheet = .categories }
@@ -186,7 +187,7 @@ struct HomeView: View {
                     Button { openCategory = category } label: { categoryRow(category, value: value, share: value / total, bar: value / top) }
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(category.title), \(dollars(value)), \(Int((value / total * 100).rounded())) percent")
+                        .accessibilityLabel("\(category.title), \(dollars(value)), " + (value < 0 ? "refunded" : "\(Int((value / total * 100).rounded())) percent"))
                         .accessibilityHint("Shows its payments").accessibilityAddTraits(.isButton)
                 }
                 if rows.count > 5 {
@@ -211,14 +212,14 @@ struct HomeView: View {
                 line {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(category.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(big ? 2 : 1)
-                        Text("\(Int((share * 100).rounded()))%").font(.caption).foregroundStyle(Theme.secondary).monospacedDigit()
+                        Text(value < 0 ? "refunded" : "\(Int((share * 100).rounded()))%").font(.caption).foregroundStyle(Theme.secondary).monospacedDigit()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text(dollars(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
                 GeometryReader { geo in
                     Capsule().fill(Theme.line.opacity(0.55)).overlay(alignment: .leading) {
-                        Capsule().fill(category.barColor).frame(width: max(6, geo.size.width * (grown ? bar : 0)))
+                        Capsule().fill(category.barColor).frame(width: value < 0 ? 0 : max(6, geo.size.width * (grown ? bar : 0)))
                     }
                 }
                 .frame(height: 6)
@@ -363,7 +364,7 @@ struct PaymentRow: View {
                     Text(tx.formattedAmount).font(.caption.weight(.semibold)).monospacedDigit()
                         .strikethrough().foregroundStyle(Theme.secondary)
                 } else {
-                    Text(tx.formattedAmount).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(tx.formattedAmount).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(tx.isRefund ? Theme.accent : Theme.ink)
                 }
                 if let split {
                     Label(split == .settled ? "Settled" : "Split", systemImage: split == .settled ? "checkmark" : "person.2.fill")
@@ -381,6 +382,7 @@ struct PaymentRow: View {
     private var detail: String {
         if let back = tx.paidBack, back > 0 { return "\(dollars(back)) paid back · your share" }
         var parts = [showsDay ? Self.short(tx.date) : tx.category.title]
+        if tx.isRefund { parts = showsDay ? ["Refund", Self.short(tx.date)] : ["Refund"] }
         if !tx.card.isEmpty { parts.append(tx.card) } else if tx.source != .manual { parts.append(tx.source.label) }
         if tx.items.count > 1 { parts.append("\(tx.items.count) items") }
         return parts.joined(separator: " · ")
@@ -456,5 +458,5 @@ func dollars(_ amount: Double) -> String {
 
 /// "$1.2k" for the chart's small labels.
 func shortDollars(_ amount: Double) -> String {
-    amount >= 1000 ? String(format: "$%.1fk", amount / 1000) : String(format: "$%.0f", amount)
+    amount < 0 ? "-" + shortDollars(-amount) : amount >= 1000 ? String(format: "$%.1fk", amount / 1000) : String(format: "$%.0f", amount)
 }

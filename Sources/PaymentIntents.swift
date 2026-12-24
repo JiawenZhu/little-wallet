@@ -12,7 +12,7 @@ enum TapReader {
         let words = written.filter(\.isLetter)
         let plain = words.isEmpty || currencies.contains(words.lowercased())
         if let value = priced(written) ?? (plain ? WalletStore.amount(written) : nil), value > 0 {
-            return (stripped(shop), value, clean(card))
+            return (stripped(shop), isNegative(written) ? -value : value, clean(card))
         }
         for other in [merchant, card] {
             if let value = priced(other), value > 0 {
@@ -22,6 +22,11 @@ enum TapReader {
             }
         }
         return (shop, 0, clean(card))
+    }
+
+    /// "-$5.00", "−5.00" or "$-5.00": money coming back. Only a minus that starts the amount counts, not a dash after a name.
+    static func isNegative(_ amount: String) -> Bool {
+        amount.trimmingCharacters(in: .whitespacesAndNewlines).range(of: #"^(?:[$€£¥]\s?)?[-−]"#, options: .regularExpression) != nil
     }
 
     private static let currencies = Set(Locale.commonISOCurrencyCodes.map { $0.lowercased() })
@@ -94,6 +99,7 @@ struct LogPaymentIntent: AppIntent {
         TapSignal.send()
         await TapNotifier.saved(saved, monthSoFar: soFar)
         return .result(dialog: saved.cents == 0 ? "Saved \(saved.merchant). Open Little Wallet to add the amount."
+            : saved.isRefund ? "Saved a \(saved.unsignedAmount) refund from \(saved.merchant)."
                                                 : "Saved \(saved.formattedAmount) at \(saved.merchant).")
     }
 }

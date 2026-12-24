@@ -115,7 +115,7 @@ struct ExpenseReport {
         self.start = calendar.startOfDay(for: start)
         self.end = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: end) ?? end
         let from = self.start, to = self.end
-        payments = all.filter { $0.date >= from && $0.date <= to && categories.contains($0.category) && $0.cents > 0 }
+        payments = all.filter { $0.date >= from && $0.date <= to && categories.contains($0.category) && $0.cents != 0 }
             .sorted { $0.date > $1.date }
         self.yourShare = yourShare
         self.withPhotos = withPhotos
@@ -124,6 +124,11 @@ struct ExpenseReport {
     func amount(_ payment: Payment) -> Double { yourShare ? payment.spent : payment.amount }
     var total: Double { payments.reduce(0) { $0 + amount($1) } }
     var paidBack: Double { payments.reduce(0) { $0 + ($1.paidBack ?? 0) } }
+    /// Of the payments, not the refunds.
+    var averagePayment: Double {
+        let bought = payments.filter { !$0.isRefund }
+        return bought.isEmpty ? 0 : bought.reduce(0) { $0 + amount($1) } / Double(bought.count)
+    }
     var withReceipts: [Payment] { payments.filter { ReceiptVault.has($0.id) } }
 
     var groups: [Group] {
@@ -341,7 +346,7 @@ private struct ReportSummaryPage: View {
                 stat("Payments", "\(report.payments.count)")
                 stat("Receipts attached", "\(report.withReceipts.count)")
                 stat("Paid back by friends", dollars(report.paidBack))
-                stat("Average payment", dollars(report.payments.isEmpty ? 0 : report.total / Double(report.payments.count)))
+                stat("Average payment", dollars(report.averagePayment))
             }
             table("Category", report.groups.map { group in
                 (AnyView(HStack(spacing: 8) {
@@ -371,7 +376,8 @@ private struct ReportSummaryPage: View {
     }
 
     private func table(_ title: String, _ rows: [(AnyView, Int, Double)]) -> some View {
-        let total = max(report.total, 0.01)
+        // Refunds can leave a row below zero; shares are of the rest, so none is more than 100%.
+        let total = max(rows.reduce(0) { $0 + max(0, $1.2) }, 0.01)
         return VStack(spacing: 0) {
             HStack {
                 Text(title.uppercased()).frame(maxWidth: .infinity, alignment: .leading)
@@ -388,11 +394,11 @@ private struct ReportSummaryPage: View {
                     Text("\(row.1)").monospacedDigit().frame(width: 70, alignment: .trailing)
                     GeometryReader { geo in
                         Capsule().fill(report.style.color.soft).overlay(alignment: .leading) {
-                            Capsule().fill(report.style.color.accent).frame(width: max(3, geo.size.width * row.2 / total))
+                            Capsule().fill(report.style.color.accent).frame(width: row.2 < 0 ? 0 : max(3, geo.size.width * row.2 / total))
                         }
                     }
                     .frame(width: 84, height: 5).padding(.leading, 16)
-                    Text("\(Int((row.2 / total * 100).rounded()))%").font(.system(size: 9)).foregroundStyle(Theme.secondary)
+                    Text(row.2 < 0 ? "—" : "\(Int((row.2 / total * 100).rounded()))%").font(.system(size: 9)).foregroundStyle(Theme.secondary)
                         .frame(width: 36, alignment: .trailing)
                     Text(dollars(row.2)).monospacedDigit().fontWeight(.semibold).frame(width: 80, alignment: .trailing)
                 }
@@ -441,8 +447,8 @@ private struct ReportTablePage: View {
                         Text(p.date.formatted(.dateTime.month(.abbreviated).day())).frame(width: 52, alignment: .leading)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(p.merchant).fontWeight(.semibold).lineLimit(1)
-                            if !p.items.isEmpty {
-                                Text(p.items.map(\.name).joined(separator: ", ")).font(.system(size: 7.5))
+                            if p.isRefund || !p.items.isEmpty {
+                                Text(((p.isRefund ? ["Refund"] : []) + p.items.map(\.name)).joined(separator: ", ")).font(.system(size: 7.5))
                                     .foregroundStyle(Theme.secondary).lineLimit(1)
                             }
                         }

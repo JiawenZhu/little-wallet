@@ -11,6 +11,8 @@ struct AddPaymentSheet: View {
     private enum Step { case amount, details }
     @State private var step: Step = .amount
     @State private var amountText = ""
+    /// Money coming back. The amount is typed the same way and saved as a negative one.
+    @State private var refund = false
     @State private var merchant = ""
     /// The name filled in from a category, so picking another category can replace it until you type your own.
     @State private var autoName: String?
@@ -58,7 +60,7 @@ struct AddPaymentSheet: View {
                         case .details: detailsStep.transition(.move(edge: .trailing).combined(with: .opacity))
                         }
                     }
-                    .navigationTitle(editing == nil ? "New payment" : "Edit payment")
+                    .navigationTitle((editing == nil ? "New " : "Edit ") + (refund ? "refund" : "payment"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -92,6 +94,7 @@ struct AddPaymentSheet: View {
 
     private var amountStep: some View {
         VStack(spacing: 0) {
+            if canRefund { kindPicker.padding(.top, 8) }
             Spacer(minLength: 10)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("$").font(.system(size: 44, weight: .bold, design: .rounded)).foregroundStyle(Theme.secondary)
@@ -106,9 +109,9 @@ struct AddPaymentSheet: View {
             .modifier(Shake(times: CGFloat(refusals)))
             .animation(.linear(duration: 0.35), value: refusals)
             .padding(.horizontal, 24)
-            .accessibilityElement().accessibilityLabel("Amount \(dollars(amount))")
+            .accessibilityElement().accessibilityLabel("\(refund ? "Refund" : "Amount") \(dollars(amount))")
 
-            Text(amountHint).font(.subheadline).foregroundStyle(Theme.secondary).padding(.top, 8)
+            Text(amountHint).font(.subheadline).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.top, 8)
                 .contentTransition(.opacity)
             Spacer(minLength: 10)
 
@@ -126,7 +129,39 @@ struct AddPaymentSheet: View {
         }
     }
 
+    /// A split payment, or one a bill adds, can't turn into a refund: friends and the bill still count on it.
+    private var canRefund: Bool {
+        guard let editing else { return true }
+        return bill == nil && SplitService.shared.mark(for: editing.splitIDs) == nil
+    }
+
+    private var kindPicker: some View {
+        HStack(spacing: 4) {
+            kind("Spent", isRefund: false)
+            kind("Refund", isRefund: true)
+        }
+        .padding(4).background(Theme.card, in: Capsule())
+    }
+
+    private func kind(_ title: String, isRefund: Bool) -> some View {
+        let on = refund == isRefund
+        return Button {
+            guard !on else { return }
+            withAnimation(reduceMotion ? nil : .snappy) { refund = isRefund }
+            // A refund doesn't repeat, isn't shared, and has already happened.
+            if isRefund { repeats = false; splitAfter = false; date = min(date, .now) }
+            picks += 1
+        } label: {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(on ? .white : Theme.ink)
+                .padding(.horizontal, 22).frame(minHeight: 44)
+                .background(on ? Theme.fill : .clear, in: Capsule()).contentShape(Capsule())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(isRefund ? "kind-refund" : "kind-spent")
+    }
+
     private var amountHint: String {
+        if refund { return amount <= 0 ? "How much did you get back?" : "Tap Next to say where it's from" }
         if amount <= 0 { return "How much did you spend?" }
         if amount >= 1000 { return "That's a big one!" }
         return "Tap Next to say what it was for"
@@ -156,7 +191,7 @@ struct AddPaymentSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     amountPill
-                    field("What for") {
+                    field(refund ? "Refund from" : "What for") {
                         TextField(category == .other ? "Trader Joe's, Uber, rent…" : category.title, text: $merchant)
                             .font(.title3.weight(.semibold)).focused($focus, equals: .merchant)
                             .textInputAutocapitalization(.words).submitLabel(.done)
@@ -169,12 +204,12 @@ struct AddPaymentSheet: View {
                     categoryPicker
                     cardPicker
                     whenPicker
-                    repeatSection
+                    if !refund { repeatSection }
                     itemsSection
                     field("Note") {
                         TextField("Optional", text: $note, axis: .vertical).lineLimit(1...3).focused($focus, equals: .note)
                     }
-                    if editing == nil && !startsLater { splitToggle }
+                    if editing == nil && !startsLater && !refund { splitToggle }
                 }
                 .padding(18)
             }
@@ -188,7 +223,7 @@ struct AddPaymentSheet: View {
             HStack(spacing: 10) {
                 CategoryIcon(category: category, size: 44)
                     .id(category).transition(.scale.combined(with: .opacity))
-                Text("$" + shownAmount).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                Text((refund ? "-$" : "$") + shownAmount).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
                 Image(systemName: "pencil").font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
@@ -198,7 +233,7 @@ struct AddPaymentSheet: View {
         }
         .buttonStyle(.plain)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: category)
-        .accessibilityLabel("Amount \(dollars(amount)). Change")
+        .accessibilityLabel("\(refund ? "Refund" : "Amount") \(dollars(amount)). Change")
     }
 
     private var categoryPicker: some View {
@@ -242,7 +277,7 @@ struct AddPaymentSheet: View {
     }
 
     private var cardPicker: some View {
-        field("Paid with") {
+        field(refund ? "Refunded to" : "Paid with") {
             ScrollView(.horizontal) {
                 HStack(spacing: 12) {
                     ForEach(Array(cardChoices.enumerated()), id: \.element) { index, name in
@@ -359,11 +394,11 @@ struct AddPaymentSheet: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Button { withAnimation(.snappy) { items.append(LineItem(name: "")) }; picks += 1 } label: {
-                    Label(items.isEmpty ? "Add what you bought (optional)" : "Add another item", systemImage: "plus")
+                    Label(items.isEmpty ? refund ? "Add what you returned (optional)" : "Add what you bought (optional)" : "Add another item", systemImage: "plus")
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain).foregroundStyle(Theme.accent)
-                if !items.isEmpty {
+                if !items.isEmpty && !refund {
                     Text("Items let friends pay only for what they had.").font(.caption).foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -393,8 +428,8 @@ struct AddPaymentSheet: View {
 
     private var saveButton: some View {
         Button(action: save) {
-            Text(canSave ? (repeats && bill == nil ? "Repeat $\(shownAmount) \(every.short.lowercased())" : "Save $\(shownAmount)") : merchant.isEmpty ? "Say what it was for" : "Add an amount")
-                .font(.title3.weight(.bold)).foregroundStyle(.white)
+            Text(canSave ? (repeats && bill == nil ? "Repeat $\(shownAmount) \(every.short.lowercased())" : "Save $\(shownAmount)\(refund ? " refund" : "")") : merchant.isEmpty ? (refund ? "Say where it's from" : "Say what it was for") : "Add an amount")
+                .font(.title3.weight(.bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 10)
                 .frame(maxWidth: .infinity).frame(height: 58)
                 .background(Theme.fill.opacity(canSave ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .contentTransition(.numericText())
@@ -602,9 +637,19 @@ struct AddPaymentSheet: View {
     // MARK: - Load and save
 
     private func load() {
+        #if DEBUG
+        // `-open-add -demo-refund` starts on a refund; `-demo-refund-details` on its second page, which `-demo-refund-save` saves.
+        let arguments = ProcessInfo.processInfo.arguments
+        if editing == nil, arguments.contains(where: { $0.hasPrefix("-demo-refund") }) {
+            refund = true; amountText = "24.20"
+            if arguments.contains("-demo-refund-details") || arguments.contains("-demo-refund-save") { merchant = "Target"; card = "Debit"; category = .shopping; step = .details }
+            if arguments.contains("-demo-refund-save") { Task { try? await Task.sleep(for: .seconds(1)); save() } }
+        }
+        #endif
         guard let tx = editing else { return }
         step = .details
-        amountText = tx.amount > 0 ? WalletStore.typing(String(format: "%.2f", tx.amount)) : ""
+        refund = tx.isRefund
+        amountText = tx.cents != 0 ? WalletStore.typing(String(format: "%.2f", abs(tx.amount))) : ""
         merchant = tx.merchant
         category = tx.category
         pickedCategory = true
@@ -626,7 +671,7 @@ struct AddPaymentSheet: View {
         let kept = items.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
         let cleanNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if var tx = editing {
-            tx.amount = amount
+            tx.amount = refund ? -amount : amount
             tx.merchant = merchant.trimmingCharacters(in: .whitespaces)
             tx.category = category
             tx.card = card
@@ -664,7 +709,7 @@ struct AddPaymentSheet: View {
             dismiss()
             return
         }
-        var saved = store.add(merchant: merchant, amount: amount, date: date, card: card, category: category,
+        var saved = store.add(merchant: merchant, amount: refund ? -amount : amount, date: date, card: card, category: category,
                               source: .manual, items: kept, note: note)
         if repeats {
             let bill = newBill(note: note)

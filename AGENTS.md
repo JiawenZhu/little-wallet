@@ -59,8 +59,10 @@ xcodegen generate                                            # after adding, ren
 ```
 
 - Use these scripts rather than plain `xcodebuild test`, which can hang for ten minutes after the tests finish. An older Xcode builds but never starts the tests; the scripts choose the newest one.
-- Give one simulator to one `xcodebuild` at a time.
-- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again, `-demo-ask cash|message|reminder` on a split page (opens Ask), with `-demo-ask-open` to press its button; add `-cash-shortcut-ready YES` for the one-tap page or `-demo-cash-setup` for its steps.
+- Give one simulator to one `xcodebuild` at a time, and boot one extra simulator at most: three at once pushed the load past 400 and spoiled the pictures.
+- At night the Mac sleeps in the middle of a run. Start long commands with `caffeinate -i -s`.
+- Check that a "dark" or large-text picture really is one. On 2026-12-24 the long-running iPhone 17 simulator ignored both settings; a freshly booted iPhone 17e didn't.
+- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-refund` (a Target refund; with `-open-add`, a new refund, and `-demo-refund-details` for its second page or `-demo-refund-save` to save it), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again, `-demo-ask cash|message|reminder` on a split page (opens Ask), with `-demo-ask-open` to press its button; add `-cash-shortcut-ready YES` for the one-tap page or `-demo-cash-setup` for its steps.
 - Notifications must be allowed in that simulator for the tap banner to show.
 - Tests that depend on the date take a date. Never write one that passes only this month.
 
@@ -85,6 +87,7 @@ Things that are easy to get wrong:
 
 - **The Apple Pay action can run in its own process.** `WalletStore.save()` merges what's on disk first (`reloadSaved()`). Keep that, or an open app overwrites a tap.
 - **`Payment.paidBack` is display only.** `SplitService.netted` fills it in; it is never saved. Totals use `spent`, not `amount`.
+- **A refund is a payment with a negative amount** (`isRefund`), dated when the money came back. Its items keep positive prices. Test for a missing amount with `cents == 0`, never `<= 0`, and take a category's share from `grossSpent`, since refunds can leave a category below zero. Refunds can't be split or repeat.
 - **Money is integer cents** when shared out (`SplitMath`), so shares always add up.
 - **iOS hides card details.** A tap gives the shop, amount and card name at most, and sometimes a blank amount or nothing at all. The app can't read Wallet history, and must never claim to.
 - **Only Shortcuts can open a filled-in Apple Cash request.** `CashShortcut` runs the person's shortcut, whose first step is `GetCashRequestIntent`. A request is handed over once and lasts five minutes. Don't rename the shortcut or that intent: people's shortcuts point to them. App Intent text can't say "Apple" (App Store Connect may refuse it).
@@ -115,13 +118,15 @@ Highest first. Each item says how to know it's done.
 
 ### Fix
 - [ ] **Real Apple Pay tap** *(owner)*. Tap a card at a store with the new build and the automation on. Done when the notification and Home show the right shop and amount. If nothing arrives, record the iOS version and what Shortcuts shows.
-- [ ] **Refunds.** A tap or typed amount can't be negative, so a return can't be recorded. Done when a refund lowers the month, its category and the report, with tests.
 - [ ] **Undo after deleting** a payment, split or bill. Deleting asks first but is final. Done when an Undo shows for a few seconds and restores the receipt too.
 - [ ] **Reminders after an amount changed** still ask for the old share. Reproduce: `EXTRA="-demo-changed-split 27.65" scripts/shots.sh "iPhone 17" light friends`; Remind asks Jing for $7.21 although the bill is now $27.65. Penny does the same. Done when both suggest splitting again first.
 - [ ] **Removing every item from a payment that was split by item** loses the link to its split, because the split is filed only under the items: "paid back" disappears and the payment looks unsplit. Found by reading `SplitService.netted`; write the failing test first. Done when a split also remembers its payment, and old splits still open.
-- [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`. Done when each is readable and at least 44 points tall.
+- [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`, and so are the category and card names on Type it's second page ("Groc…", "Tran…"; `EXTRA="-demo-refund-details"`, screen `add`). Done when each is readable and at least 44 points tall.
+
+- [ ] **Refunds by voice or receipt.** Refunds can be typed (+, Type it, Refund), but Say it and Scan have no word for one: "got $20 back from Target" is read as $20 spent, by reading `VoiceAgent`; write the failing test first. Done when Say it offers a refund, and a refund receipt can be saved as one.
 
 ### Improve
+- [ ] **Refund from a payment.** Payment details could offer Refund with the shop, category and card filled in, for all of it or part. Done when that takes two taps and the original stays as it was.
 - [ ] **One-tap Apple Cash request on a real phone** *(owner)*. Built, but never run end to end. Make the shortcut from the steps in Ask, Apple Cash, Make it one tap; then request $1 from someone. Done when Apple's request opens with the right friend and amount. Record what the two blanks were called, whether Shortcuts returns to Little Wallet too early, and what a cancelled request reports.
 - [ ] **A link for the Apple Cash shortcut** *(owner)*. Once it works, share the shortcut from the phone as an iCloud link and put it in `CashShortcut.link`, so other people add it with one tap instead of six steps.
 - [ ] **Penny's requests** open a plain message. Done when they use `GetPaidSheet` too, so Apple Cash is offered everywhere.
@@ -146,7 +151,7 @@ Highest first. Each item says how to know it's done.
 
 One per run; move the arrow to the next one.
 
-Home · → Activity · Payment details · Type it · Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
+Home · Activity · → Payment details · Type it · Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
 
 Try it empty, with one payment, with many, with long names, with a $0 tap, in dark mode, at large text, on iPad, and with the keyboard up.
 
@@ -154,6 +159,7 @@ Try it empty, with one payment, with many, with long names, with a $0 tap, in da
 
 Newest first, one line each: date, what changed, tests, commit.
 
+- 2026-12-24: Refunds: typed with Spent/Refund, they lower the month, category, report and Penny's answers. 134 tests passed.
 - 2026-12-23: One-tap Apple Cash request through a shortcut; no app name in what friends receive. 123 tests passed.
 - 2026-12-23: One Ask page for Apple Cash, a message or a friendly reminder. 116 tests passed.
 - 2026-12-23: After an edit changes a split payment's amount, the app says so and splits it again, keeping what friends paid. 112 tests passed.

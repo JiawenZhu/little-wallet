@@ -48,9 +48,9 @@ struct PaymentDetailSheet: View {
                         facts(tx)
                         receiptCard(tx)
                         if !tx.items.isEmpty { itemsCard(tx) }
-                        splitButton(tx)
+                        if !tx.isRefund { splitButton(tx) }
                         Button(role: .destructive) { confirmingDelete = true } label: {
-                            Label("Delete payment", systemImage: "trash").font(.subheadline.weight(.semibold))
+                            Label(tx.isRefund ? "Delete refund" : "Delete payment", systemImage: "trash").font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Theme.danger)
                                 .frame(maxWidth: .infinity).frame(height: 44)
                         }
@@ -84,7 +84,7 @@ struct PaymentDetailSheet: View {
                     }
                     .ignoresSafeArea()
                 }
-                .confirmationDialog("Delete this payment?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                .confirmationDialog(tx.isRefund ? "Delete this refund?" : "Delete this payment?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button("Delete", role: .destructive) { store.delete(tx.id); dismiss() }
                 }
             } else {
@@ -104,6 +104,10 @@ struct PaymentDetailSheet: View {
                 .multilineTextAlignment(.center)
             Text(tx.formattedAmount).font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Theme.ink)
+            if tx.isRefund {
+                Label("Refund · takes this off what you spent", systemImage: "arrow.uturn.backward")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
+            }
             Text(tx.date.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())).multilineTextAlignment(.center)
                 .font(.subheadline).foregroundStyle(Theme.secondary)
             if let back = splits.netted([tx]).first?.paidBack, back > 0 {
@@ -136,7 +140,7 @@ struct PaymentDetailSheet: View {
                 }
             }
             Divider()
-            row("Paid with") {
+            row(tx.isRefund ? "Refunded to" : "Paid with") {
                 HStack(spacing: 8) {
                     if !tx.card.isEmpty { PayMethodIcon(name: tx.card, size: 24) }
                     Text(tx.card.isEmpty ? "—" : tx.card).font(.body.weight(.semibold))
@@ -231,7 +235,7 @@ struct PaymentDetailSheet: View {
         var items: [LineItem] = []
         if tx.items.isEmpty {
             let (scan, _, _) = await ReceiptReader.scan(image)
-            if abs(scan.totalCents - tx.cents) <= 1, scan.itemsCents <= scan.totalCents {
+            if abs(scan.totalCents - abs(tx.cents)) <= 1, scan.itemsCents <= scan.totalCents {
                 items = scan.lines.map { LineItem(name: $0.name, quantity: $0.quantity, price: Double($0.cents) / 100) }
             }
         }
