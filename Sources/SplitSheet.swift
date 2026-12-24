@@ -344,7 +344,7 @@ struct SplitSheet: View {
 
     private func savePrice() {
         guard let item = pricing else { return }
-        let value = Double(priceText.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) }) ?? 0
+        let value = WalletStore.amount(priceText)
         withAnimation(.snappy) { prices[item.id] = max(0, min(value, 9_999_999.99)) }
         store.setPrice(value > 0 ? value : nil, line: item.id, in: transactionID)
         pricing = nil

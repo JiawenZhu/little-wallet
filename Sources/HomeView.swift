@@ -453,7 +453,12 @@ struct CardFace: View {
 
 /// "$1,284.60"
 func dollars(_ amount: Double) -> String {
-    amount.formatted(.currency(code: "USD"))
+    amount.formatted(.currency(code: "USD").locale(.dollars))
+}
+
+/// "$1,285"
+func wholeDollars(_ amount: Double) -> String {
+    amount.formatted(.currency(code: "USD").precision(.fractionLength(0)).locale(.dollars))
 }
 
 /// "$1.2k" for the chart's small labels.

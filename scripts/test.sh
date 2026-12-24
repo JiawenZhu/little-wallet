@@ -1,13 +1,16 @@
 #!/bin/bash
 # Builds Little Wallet and runs every test. Usage: scripts/test.sh ["iPhone 17"]
+# REGION=DE runs them as on a phone set to Germany. BUILT=1 skips the build, so two simulators can test one build at once.
 # xcodebuild can hang for minutes after the tests end, so this stops as soon as the result line appears.
 . "$(dirname "$0")/common.sh"
 id=$(sim "${1:-iPhone 17}") || exit 1
 log=$(mktemp -t littlewallet-tests)
-build=$(xcodebuild build-for-testing -project LittleWallet.xcodeproj -scheme LittleWallet -destination "id=$id" -derivedDataPath build/sim 2>&1)
-echo "$build" | grep -E "error:|BUILD" | sort -u
-echo "$build" | grep -q "BUILD SUCCEEDED" || exit 1
-xcodebuild test-without-building -project LittleWallet.xcodeproj -scheme LittleWallet -destination "id=$id" -derivedDataPath build/sim >"$log" 2>&1 &
+if [ -z "$BUILT" ]; then
+  build=$(xcodebuild build-for-testing -project LittleWallet.xcodeproj -scheme LittleWallet -destination "id=$id" -derivedDataPath build/sim 2>&1)
+  echo "$build" | grep -E "error:|BUILD" | sort -u
+  echo "$build" | grep -q "BUILD SUCCEEDED" || exit 1
+fi
+xcodebuild test-without-building -project LittleWallet.xcodeproj -scheme LittleWallet -destination "id=$id" -derivedDataPath build/sim ${REGION:+-testLanguage en -testRegion $REGION} >"$log" 2>&1 &
 run=$!
 for _ in $(seq 1 60); do
   grep -qE "Test Suite 'All tests' (passed|failed)" "$log" && break

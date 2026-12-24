@@ -44,7 +44,7 @@ Suggested entry:
 ## Current state — 2026-12-24
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 134 tests passed on the iPhone 17 simulator with Xcode 27.1. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 135 tests passed on the iPhone 17 simulator with Xcode 27.1, and as Germany on the iPhone 17e. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,16 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-24 — Claude Code (8-hourly run) — Amounts in every region
+- Why: `scripts/test.sh` failed at the start, 4 of 134, with "US$162.80" for "$162.80". The iPhone 17 simulator had lost its preferences and reported the region `en_001`. The app had a real bug behind it: some amounts followed the phone's region and others didn't.
+- Changed: every amount is written the American way (`Locale.dollars`, used by `dollars`, `wholeDollars`, `money` and `WalletStore.typing`). Before, with the region set to Germany, Home showed "162,80 US$" beside "$162.80", friends were asked for "$1.236.50", and typing $1,000 or more broke because the thousands dot was read as a decimal point.
+- Changed: prices typed in Scan, Say it and Split are read by `WalletStore.amount`. A receipt price or total typed "12,50", the only way on a comma keypad, was read as $1,250.00. Payments already saved are not changed.
+- Changed: `scripts/test.sh` takes `REGION=DE`, and `BUILT=1` to skip the build.
+- Verified: run as Germany, the old number formatting failed 11 checks in 6 tests, and the new comma test failed before its fix. Afterwards 135 tests passed as US (iPhone 17) and as Germany (iPhone 17e). Screenshots as Germany: Home, Activity and Pick a month in light, dark and `accessibility-large`, and Home in Night Market. Payment details, this run's screen to check, had no problem in light, dark or large text.
+- Not done / caveats: nobody was there, so nothing was typed by hand and no comma keypad was seen. The three price fields were not screenshotted after the change, which only affects how text is read. Not looked at on iPad or in Aquarium. Someone in Canada or Australia sees a plain "$", which means US dollars.
+- Next: Undo after deleting is still the top open item.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-24 — Claude Code (8-hourly run) — Refunds
 - Changed: Type it starts with Spent or Refund. A refund is saved as a payment with a negative amount, dated when the money came back; the saved format is the same. It lowers the month, chart, category, card, report, CSV and Penny's answers, shows as "Refund" in lists and the PDF, and can be searched with "refund". Refunds can't be split or repeat, and a payment that's split or added by a bill can't be turned into one.

@@ -440,8 +440,7 @@ struct ReceiptScanSheet: View {
     }
 
     static func cents(_ text: String) -> Int {
-        let clean = text.replacingOccurrences(of: ",", with: "").filter { "0123456789.".contains($0) }
-        return Int(((Double(clean) ?? 0) * 100).rounded())
+        Int((WalletStore.amount(text) * 100).rounded())
     }
 
     static func text(_ cents: Int) -> String { String(format: "%d.%02d", cents / 100, cents % 100) }

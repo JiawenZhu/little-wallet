@@ -270,7 +270,7 @@ final class WalletStore: ObservableObject {
         whole = String(whole.drop { $0 == "0" })
         if whole.isEmpty && (sawPoint || raw.contains("0")) { whole = "0" }
         guard !whole.isEmpty else { return "" }
-        let grouped = Int(whole).map { $0.formatted(.number.grouping(.automatic)) } ?? whole
+        let grouped = Int(whole).map { $0.formatted(.number.grouping(.automatic).locale(.dollars)) } ?? whole
         return grouped + (sawPoint ? "." + fraction : "")
     }
 
@@ -317,7 +317,13 @@ final class WalletStore: ObservableObject {
     }
 }
 
+extension Locale {
+    /// Every amount is written the American way, whatever the phone's region. Otherwise a phone set to Canada showed
+    /// "US$24.20" on one screen and "$24.20" on the next, and one set to Germany "1.234.50".
+    static let dollars = Locale(identifier: "en_US")
+}
+
 /// "$1,555,500.00": cents as dollars, with thousands separated.
 func money(_ cents: Int) -> String {
-    (cents < 0 ? "-$" : "$") + (abs(cents) / 100).formatted(.number.grouping(.automatic)) + String(format: ".%02d", abs(cents) % 100)
+    (cents < 0 ? "-$" : "$") + (abs(cents) / 100).formatted(.number.grouping(.automatic).locale(.dollars)) + String(format: ".%02d", abs(cents) % 100)
 }

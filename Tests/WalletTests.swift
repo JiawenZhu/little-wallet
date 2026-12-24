@@ -65,6 +65,13 @@ final class WalletTests: XCTestCase {
         XCTAssertEqual(WalletStore.amount(""), 0, accuracy: 0.001)
     }
 
+    /// Keypads in much of Europe have a comma and no point. The receipt once read "12,50" as $1,250.00.
+    func testAPriceTypedWithACommaIsNotAHundredTimesMore() {
+        for (typed, cents) in [("12,50", 1250), ("12.50", 1250), ("12,5", 1250), ("12,", 1200), ("1,234.50", 123_450), ("1.234,50", 123_450), ("", 0)] {
+            XCTAssertEqual(ReceiptScanSheet.cents(typed), cents, typed)
+        }
+    }
+
     func testAmountsAreFormattedWhileTyping() {
         XCTAssertEqual(WalletStore.typing("10000000"), "1,000,000", "seven digits at most")
         XCTAssertEqual(WalletStore.typing("1234"), "1,234")
@@ -76,6 +83,11 @@ final class WalletTests: XCTestCase {
         XCTAssertEqual(WalletStore.typing(".5"), "0.5")
         XCTAssertEqual(WalletStore.typing("0"), "0")
         XCTAssertEqual(WalletStore.typing(""), "")
+        // One key at a time, as the keypad does. With REGION=DE this once turned "1.000" and a 5 into "1.00".
+        XCTAssertEqual("12345.67".reduce("") { WalletStore.typing($0 + String($1)) }, "12,345.67")
+        XCTAssertEqual(dollars(-1284.6), "-$1,284.60")
+        XCTAssertEqual(wholeDollars(1284.6), "$1,285")
+        XCTAssertEqual(money(155_550_000), "$1,555,500.00")
         XCTAssertEqual(WalletStore.amount(WalletStore.typing("9999999.99")), 9_999_999.99, accuracy: 0.001)
     }
 

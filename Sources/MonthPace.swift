@@ -52,7 +52,7 @@ struct MonthPace: Equatable {
         let change = total - previousSoFar
         let when = isCurrentMonth ? "this time in \(lastName)" : lastName
         if abs(change) < 1 { return "About the same as \(when)" }
-        return "\(abs(change).formatted(.currency(code: "USD").precision(.fractionLength(0)))) \(change > 0 ? "more" : "less") than \(when)"
+        return "\(wholeDollars(abs(change))) \(change > 0 ? "more" : "less") than \(when)"
     }
 }
 
@@ -241,7 +241,7 @@ struct MonthHero: View {
                 ForEach(lamps, id: \.category) { lamp in
                     VStack(spacing: 1) {
                         Text(lamp.category.short).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.9))
-                        Text(lamp.spent.formatted(.currency(code: "USD").precision(.fractionLength(0)))).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+                        Text(wholeDollars(lamp.spent)).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(.white)
                     }
                     .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).padding(.horizontal, 2)
                 }

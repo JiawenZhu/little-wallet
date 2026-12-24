@@ -343,7 +343,7 @@ struct VoiceAddSheet: View {
         Binding(get: { priceTexts[id] ?? "" }, set: { text in
             priceTexts[id] = text
             if let index = plan.lines.firstIndex(where: { $0.id == id }) {
-                plan.lines[index].cents = Int(((Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0) * 100).rounded())
+                plan.lines[index].cents = Int((WalletStore.amount(text) * 100).rounded())
             }
         })
     }

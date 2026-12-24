@@ -51,6 +51,7 @@ python3 scripts/secrets.py
 
 ```bash
 scripts/test.sh                                              # build, then every test ("iPhone 17")
+REGION=DE scripts/test.sh                                    # the same, as on a phone set to Germany (comma decimals)
 scripts/phone.sh                                             # the pushed version onto the owner's iPhone, if plugged in
 scripts/shots.sh "iPhone 17" dark home activity friends penny # pictures in build/shots/
 scripts/shots.sh "iPhone 17e" light accessibility-large home  # the largest text most people use
@@ -60,8 +61,10 @@ xcodegen generate                                            # after adding, ren
 
 - Use these scripts rather than plain `xcodebuild test`, which can hang for ten minutes after the tests finish. An older Xcode builds but never starts the tests; the scripts choose the newest one.
 - Give one simulator to one `xcodebuild` at a time, and boot one extra simulator at most: three at once pushed the load past 400 and spoiled the pictures.
-- At night the Mac sleeps in the middle of a run. Start long commands with `caffeinate -i -s`.
-- Check that a "dark" or large-text picture really is one. On 2026-12-24 the long-running iPhone 17 simulator ignored both settings; a freshly booted iPhone 17e didn't.
+- At night the Mac sleeps in the middle of a run. Start long commands with `caffeinate -i -s`, in the daytime too: on 2026-12-24 it slept for 17 minutes in the middle of a morning run.
+- To test two regions at once, build once, then run `BUILT=1 scripts/test.sh` on two simulators.
+- `scripts/test.sh` stops `xcodebuild` early, which can leave `simctl diagnose` running and the Mac slow. If the load stays high, look for it with `pgrep -fl "simctl diagnose"` and stop only those writing to this repo's `build/`.
+- Check that a "dark" or large-text picture really is one. On 2026-12-24 the long-running iPhone 17 simulator ignored both settings; a freshly booted iPhone 17e didn't. It had lost its saved preferences: its region was "World" (`en_001`), not US.
 - Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-refund` (a Target refund; with `-open-add`, a new refund, and `-demo-refund-details` for its second page or `-demo-refund-save` to save it), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again, `-demo-ask cash|message|reminder` on a split page (opens Ask), with `-demo-ask-open` to press its button; add `-cash-shortcut-ready YES` for the one-tap page or `-demo-cash-setup` for its steps.
 - Notifications must be allowed in that simulator for the tap banner to show.
 - Tests that depend on the date take a date. Never write one that passes only this month.
@@ -89,6 +92,7 @@ Things that are easy to get wrong:
 - **`Payment.paidBack` is display only.** `SplitService.netted` fills it in; it is never saved. Totals use `spent`, not `amount`.
 - **A refund is a payment with a negative amount** (`isRefund`), dated when the money came back. Its items keep positive prices. Test for a missing amount with `cents == 0`, never `<= 0`, and take a category's share from `grossSpent`, since refunds can leave a category below zero. Refunds can't be split or repeat.
 - **Money is integer cents** when shared out (`SplitMath`), so shares always add up.
+- **Amounts don't follow the phone's region.** Write them with `dollars`, `wholeDollars` or `money`, which use `Locale.dollars`, and read typed ones with `WalletStore.amount`, which takes "12.50" and "12,50". Dates do follow the region.
 - **iOS hides card details.** A tap gives the shop, amount and card name at most, and sometimes a blank amount or nothing at all. The app can't read Wallet history, and must never claim to.
 - **Only Shortcuts can open a filled-in Apple Cash request.** `CashShortcut` runs the person's shortcut, whose first step is `GetCashRequestIntent`. A request is handed over once and lasts five minutes. Don't rename the shortcut or that intent: people's shortcuts point to them. App Intent text can't say "Apple" (App Store Connect may refuse it).
 - **Friends don't need the app.** Nothing sent to a friend names Little Wallet.
@@ -137,7 +141,8 @@ Highest first. Each item says how to know it's done.
 - [ ] **Home Screen widget** with the month's total and the last payment. It needs shared storage (an App Group), which touches signing: *owner* first.
 - [ ] **iPad**: Activity is one stretched column. Try a list with details beside it.
 - [ ] **First launch**: one short screen offering the three ways to add a payment and the tap setup.
-- [ ] **Other currencies**: `dollars()` and the reports assume US dollars.
+- [ ] **Other currencies**: `dollars()`, `Locale.dollars` and the reports assume US dollars, and every region now sees "$".
+- [ ] **Try a comma keypad by hand.** On a simulator set to Germany, type "12,50" as a price in Scan, Say it, an item on Type it, and Split. Only the code that reads it is tested. Done when each saves $12.50. Needs someone at the Mac, since the simulator's tap tool refuses unattended runs.
 - [ ] **VoiceOver pass** on the chart, split sheet and voice screen.
 - [ ] **Big lists**: measure Home and Activity with 5,000 payments; `netted()` runs on every redraw.
 
@@ -151,7 +156,7 @@ Highest first. Each item says how to know it's done.
 
 One per run; move the arrow to the next one.
 
-Home · Activity · → Payment details · Type it · Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
+Home · Activity · Payment details · → Type it · Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
 
 Try it empty, with one payment, with many, with long names, with a $0 tap, in dark mode, at large text, on iPad, and with the keyboard up.
 
@@ -159,6 +164,7 @@ Try it empty, with one payment, with many, with long names, with a $0 tap, in da
 
 Newest first, one line each: date, what changed, tests, commit.
 
+- 2026-12-24: Amounts read and show the same in every region; "12,50" on a receipt is no longer $1,250. Four tests failed at the start. 135 tests passed, as US and as Germany.
 - 2026-12-24: Refunds: typed with Spent/Refund, they lower the month, category, report and Penny's answers. 134 tests passed.
 - 2026-12-23: One-tap Apple Cash request through a shortcut; no app name in what friends receive. 123 tests passed.
 - 2026-12-23: One Ask page for Apple Cash, a message or a friendly reminder. 116 tests passed.
