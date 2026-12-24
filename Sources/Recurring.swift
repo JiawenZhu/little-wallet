@@ -138,6 +138,13 @@ extension WalletStore {
         saveRecurring()
     }
 
+    /// Brings back a bill that was just stopped, in its old place.
+    func restoreRecurring(_ bill: Recurring, at index: Int) {
+        guard !recurring.contains(where: { $0.id == bill.id }) else { return }
+        recurring.insert(bill, at: min(index, recurring.count))
+        saveRecurring()
+    }
+
     /// Pauses a bill, or brings it back from its next date. Dates that passed while it was paused are skipped.
     func setPaused(_ paused: Bool, bill id: UUID, now: Date = .now) {
         guard let index = recurring.firstIndex(where: { $0.id == id }) else { return }

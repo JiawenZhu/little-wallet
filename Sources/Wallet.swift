@@ -188,11 +188,25 @@ final class WalletStore: ObservableObject {
         save()
     }
 
-    func delete(_ id: UUID) {
+    /// Takes a payment away and returns it as it was, for `restore`. Its receipt photo is set aside, not erased,
+    /// until `ReceiptVault.discard`.
+    @discardableResult
+    func delete(_ id: UUID) -> Payment? {
+        guard let tx = transaction(id) else { return nil }
         removed.insert(id)
         transactions.removeAll { $0.id == id }
-        ReceiptVault.remove(id)
+        ReceiptVault.setAside(id)
         save()
+        return tx
+    }
+
+    /// Brings back a payment that was just deleted, with its receipt.
+    func restore(_ tx: Payment) {
+        removed.remove(tx.id)
+        ReceiptVault.putBack(tx.id)
+        guard transaction(tx.id) == nil else { return }
+        transactions.append(tx)
+        sortAndSave()
     }
 
     /// Keeps a receipt photo with its payment. Its items fill in when the payment had none.

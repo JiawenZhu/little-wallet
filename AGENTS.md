@@ -65,7 +65,7 @@ xcodegen generate                                            # after adding, ren
 - To test two regions at once, build once, then run `BUILT=1 scripts/test.sh` on two simulators.
 - `scripts/test.sh` stops `xcodebuild` early, which can leave `simctl diagnose` running and the Mac slow. If the load stays high, look for it with `pgrep -fl "simctl diagnose"` and stop only those writing to this repo's `build/`.
 - Check that a "dark" or large-text picture really is one. On 2026-12-24 the long-running iPhone 17 simulator ignored both settings; a freshly booted iPhone 17e didn't. It had lost its saved preferences: its region was "World" (`en_001`), not US.
-- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-refund` (a Target refund; with `-open-add`, a new refund, and `-demo-refund-details` for its second page or `-demo-refund-save` to save it), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again, `-demo-ask cash|message|reminder` on a split page (opens Ask), with `-demo-ask-open` to press its button; add `-cash-shortcut-ready YES` for the one-tap page or `-demo-cash-setup` for its steps.
+- Debug-only launch arguments use made-up data and leave saved data alone: `-demo-wallet`, `-demo-splits`, `-demo-film`, `-open-<screen>`, `-ask-text "a||b"` with `-penny-reset`, `-demo-tap` (runs the real Apple Pay action), `-demo-open-tap` (then opens its notification), `-demo-refund` (a Target refund; with `-open-add`, a new refund, and `-demo-refund-details` for its second page or `-demo-refund-save` to save it), `-demo-changed-split 27.65` (the newest payment, split and then edited), with `-demo-again` or `-demo-again-save` to split it again, `-demo-ask cash|message|reminder` on a split page (opens Ask), with `-demo-ask-open` to press its button; `-demo-delete` (deletes the newest payment, from its own page with `-open-payment`; the split on a split page; a bill on `repeating`), with `-demo-undo` to press Undo three seconds later; for `-demo-ask`, add `-cash-shortcut-ready YES` for the one-tap page or `-demo-cash-setup` for its steps.
 - Notifications must be allowed in that simulator for the tap banner to show.
 - Tests that depend on the date take a date. Never write one that passes only this month.
 
@@ -83,6 +83,7 @@ xcodegen generate                                            # after adding, ren
 | Friends and splits | `SplitSheet`, `SplitService`, `FriendsView`, `FriendPicker`, `GetPaidSheet` (Apple Cash, message, reminder), `CashShortcut` (the one-tap request), `MessagesRequest` |
 | Penny | `AskView`, `AskAgent`, `Insights` (answers), `PennyActions` (messages), `PennyMemory` |
 | Categories, cards, reports | `Categories`, `CategoriesSheet`, `PayMethods`, `ReportSheet`, `ExpenseReport` |
+| Undo | `UndoBar` (`UndoCenter`, `undoBar()`) |
 | Look | `Theme` (`AppStyle`, `Palette`), `StylePicker` |
 | Living themes | `LivingScene` (canvas, page background), `SceneMotion` (tilt, water and lantern physics), `AquariumScene`, `MarketScene` |
 
@@ -95,6 +96,7 @@ Things that are easy to get wrong:
 - **Amounts don't follow the phone's region.** Write them with `dollars`, `wholeDollars` or `money`, which use `Locale.dollars`, and read typed ones with `WalletStore.amount`, which takes "12.50" and "12,50". Dates do follow the region.
 - **iOS hides card details.** A tap gives the shop, amount and card name at most, and sometimes a blank amount or nothing at all. The app can't read Wallet history, and must never claim to.
 - **Only Shortcuts can open a filled-in Apple Cash request.** `CashShortcut` runs the person's shortcut, whose first step is `GetCashRequestIntent`. A request is handed over once and lasts five minutes. Don't rename the shortcut or that intent: people's shortcuts point to them. App Intent text can't say "Apple" (App Store Connect may refuse it).
+- **Delete through `UndoCenter`**, never straight from the store, so Undo is offered. The payment is gone from saved data at once; its receipt photo waits in `Receipts-deleted` until the offer ends, or the next launch. A page someone can land on after deleting needs `undoBar()`, inside its NavigationStack.
 - **Friends don't need the app.** Nothing sent to a friend names Little Wallet.
 - **Penny never sends anything.** She writes a message, and the person sends it in Messages. Numbers come from code, never from the language model.
 - **The app can't see money arrive.** A friend's share is paid when the person taps Paid.
@@ -122,11 +124,12 @@ Highest first. Each item says how to know it's done.
 
 ### Fix
 - [ ] **Real Apple Pay tap** *(owner)*. Tap a card at a store with the new build and the automation on. Done when the notification and Home show the right shop and amount. If nothing arrives, record the iOS version and what Shortcuts shows.
-- [ ] **Undo after deleting** a payment, split or bill. Deleting asks first but is final. Done when an Undo shows for a few seconds and restores the receipt too.
 - [ ] **Reminders after an amount changed** still ask for the old share. Reproduce: `EXTRA="-demo-changed-split 27.65" scripts/shots.sh "iPhone 17" light friends`; Remind asks Jing for $7.21 although the bill is now $27.65. Penny does the same. Done when both suggest splitting again first.
 - [ ] **Removing every item from a payment that was split by item** loses the link to its split, because the split is filed only under the items: "paid back" disappears and the payment looks unsplit. Found by reading `SplitService.netted`; write the failing test first. Done when a split also remembers its payment, and old splits still open.
 - [ ] **Filters at large text.** Activity's filter chips are cut off at the edge at `accessibility-large`, and so are the category and card names on Type it's second page ("Groc…", "Tran…"; `EXTRA="-demo-refund-details"`, screen `add`). Done when each is readable and at least 44 points tall.
 
+- [ ] **Bills and Split at large text.** At `accessibility-large`, Bills that repeat cuts names to "Elect…" and breaks "$84.20" over two lines (screen `repeating`); on Split the bill, the Evenly / By item switch is clipped and "Pay" breaks in two (screen `split`). Done when each reads whole.
+- [ ] **Ghost bar at launch.** For a moment after opening, the system's own empty tab bar shows as a pale capsule above ours. Seen in a recording of a plain `-demo-wallet` launch, before and after the Undo change. Done when a recording of the launch has no such frame, on iPhone and iPad.
 - [ ] **Refunds by voice or receipt.** Refunds can be typed (+, Type it, Refund), but Say it and Scan have no word for one: "got $20 back from Target" is read as $20 spent, by reading `VoiceAgent`; write the failing test first. Done when Say it offers a refund, and a refund receipt can be saved as one.
 
 ### Improve
@@ -156,7 +159,7 @@ Highest first. Each item says how to know it's done.
 
 One per run; move the arrow to the next one.
 
-Home · Activity · Payment details · → Type it · Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
+Home · Activity · Payment details · Type it · → Say it · Scan a receipt · Split the bill · Friends · Penny · Bills that repeat · Categories · Reports and PDF · Apple Pay setup · Settings
 
 Try it empty, with one payment, with many, with long names, with a $0 tap, in dark mode, at large text, on iPad, and with the keyboard up.
 
@@ -164,6 +167,7 @@ Try it empty, with one payment, with many, with long names, with a $0 tap, in da
 
 Newest first, one line each: date, what changed, tests, commit.
 
+- 2026-12-24: Undo for a few seconds after deleting a payment (with its receipt), a split or a repeating bill. 140 tests passed, as US and as Germany.
 - 2026-12-24: Amounts read and show the same in every region; "12,50" on a receipt is no longer $1,250. Four tests failed at the start. 135 tests passed, as US and as Germany.
 - 2026-12-24: Refunds: typed with Spent/Refund, they lower the month, category, report and Penny's answers. 134 tests passed.
 - 2026-12-23: One-tap Apple Cash request through a shortcut; no app name in what friends receive. 123 tests passed.

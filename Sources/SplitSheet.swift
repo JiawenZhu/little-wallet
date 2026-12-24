@@ -18,6 +18,8 @@ struct SplitSheet: View {
     @State private var sent: SentSplit?
     /// The split being done over, once "Split again" is tapped.
     @State private var replacing: String?
+    /// A split deleted on this page, to show again if that's undone.
+    @State private var deleted: String?
     @State private var addingFriend = false
     @State private var contactFor: SplitPerson?
     @State private var contactText = ""
@@ -114,12 +116,13 @@ struct SplitSheet: View {
             Group {
                 if let sent {
                     SentSplitView(split: sent, changed: SplitService.changedPayment(for: service.splits.first { $0.id == sent.id } ?? sent, in: store.transactions),
-                                  onNewSplit: { splitAgain(sent.id) }, onDelete: { if opening == nil { splitAgain(sent.id) } else { dismiss() } })
+                                  onNewSplit: { splitAgain(sent.id) }, onDelete: { if opening == nil { deleted = sent.id; splitAgain(sent.id) } else { dismiss() } })
                         .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 } else {
                     compose.transition(.opacity)
                 }
             }
+            .undoBar()
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(sent == nil ? "Split the bill" : "Get paid back")
             .navigationBarTitleDisplayMode(.inline)
@@ -128,6 +131,11 @@ struct SplitSheet: View {
             }
         }
         .onAppear(perform: start)
+        .onChange(of: service.splits.map(\.id)) { _, ids in
+            guard let id = deleted, ids.contains(id) else { return }
+            deleted = nil
+            if sent == nil { withAnimation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)) { sent = replaced } }
+        }
         .sheet(isPresented: $addingFriend) {
             FriendPicker(added: Set(sharing)) { person in
                 if !sharing.contains(person.id) { toggle(person) }
@@ -354,6 +362,7 @@ struct SplitSheet: View {
     private func save() {
         guard canSave else { return }
         let emojis = String((byItem ? items : allItems).map { emoji($0) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(4).joined())
+        UndoCenter.shared.splitWasReplaced()
         let split = service.record(title: title, method: transaction.map(Self.method) ?? "Apple Pay", people: people,
                                    itemIDs: lines.map(\.id), emojis: emojis, totals: totals,
                                    bill: transaction.flatMap { $0.cents > 0 ? $0.cents : nil } ?? grandTotal, replacing: replacing)
@@ -700,6 +709,13 @@ struct SentSplitView: View {
         .sensoryFeedback(.success, trigger: current.paidCount)
         .sheet(item: $asking) { GetPaidSheet(request: $0) }
         #if DEBUG
+        .task {
+            // Once: Undo shows this page again.
+            guard ProcessInfo.processInfo.arguments.contains("-demo-delete"), !Self.demoDeleted else { return }
+            Self.demoDeleted = true
+            try? await Task.sleep(for: .seconds(1))
+            delete()
+        }
         // `-demo-ask cash` asks the last friend who owes.
         .task {
             guard UserDefaults.standard.string(forKey: "demo-ask") != nil else { return }
@@ -708,13 +724,19 @@ struct SentSplitView: View {
         }
         #endif
         .confirmationDialog("Delete this split?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("Delete split", role: .destructive) {
-                service.delete(current.id)
-                if let onDelete { onDelete() } else { dismiss() }
-            }
+            Button("Delete split", role: .destructive, action: delete)
         } message: {
             Text("The payment stays. Who owes what for it is removed.")
         }
+    }
+
+    #if DEBUG
+    private static var demoDeleted = false
+    #endif
+
+    private func delete() {
+        UndoCenter.shared.deleteSplit(current, from: service)
+        if let onDelete { onDelete() } else { dismiss() }
     }
 
     private func ask(_ person: SplitPerson) {

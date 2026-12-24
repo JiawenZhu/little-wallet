@@ -70,6 +70,7 @@ struct RootView: View {
                 FriendsView(store: store).id(style).tag(AppTab.friends).toolbar(.hidden, for: .tabBar)
                 AskView(store: store, typed: $question).id(style).tag(AppTab.penny).toolbar(.hidden, for: .tabBar)
             }
+            .undoBar(floats: true)
             // The keyboard gets the whole width; the tabs come back when it leaves.
             if !keyboardUp { tabBar }
         }
@@ -102,6 +103,7 @@ struct RootView: View {
             guard let tx = store.transaction(id) else { return }
             if !showOnTop(tx) { opened = tx }
         }
+        .onAppear { if UndoCenter.shared.offer == nil { ReceiptVault.discardAll() } }
         .onAppear(perform: openFromLaunch)
     }
 
@@ -176,6 +178,21 @@ struct RootView: View {
         if has("report") { router.sheet = .report(.now) }
         if has("categories") { router.sheet = .categories }
         if has("payment") || has("split") { opened = store.transactions.first }
+        if arguments.contains("-demo-delete") {
+            // Deletes the newest payment (or refund), or with `-open-repeating` stops a bill. `-demo-undo` then presses Undo.
+            // On a split page, SentSplitView deletes the split instead; `-open-payment` deletes from the payment's own page.
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                if has("repeating") {
+                    if let bill = store.recurring.first { withAnimation { UndoCenter.shared.stopBill(bill, in: store) } }
+                } else if !has("split"), !has("friendsplit"), !has("payment"), let tx = store.transactions.first {
+                    withAnimation { UndoCenter.shared.deletePayment(tx, from: store) }
+                }
+                guard arguments.contains("-demo-undo") else { return }
+                try? await Task.sleep(for: .seconds(3))
+                withAnimation(.snappy) { UndoCenter.shared.undo() }
+            }
+        }
         if arguments.contains("-demo-tap") {
             // Runs the same action the Shortcuts automation runs after an Apple Pay tap.
             Task {

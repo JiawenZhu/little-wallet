@@ -44,7 +44,7 @@ Suggested entry:
 ## Current state — 2026-12-24
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 135 tests passed on the iPhone 17 simulator with Xcode 27.1, and as Germany on the iPhone 17e. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 140 tests passed on the iPhone 17 simulator with Xcode 27.1, and as Germany on the iPhone 17e. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,16 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-24 — Claude Code (8-hourly run) — Undo after deleting
+- Changed: deleting a payment, refund or split, or stopping a repeating bill, now shows a bar with Undo for 8 seconds (30 with VoiceOver). Undo brings back the payment as it was, with its receipt photo and its split; a split with who has paid; a bill in its old place. Only the newest deletion can be undone. Deleting still asks first, and Activity no longer says it can't be undone.
+- How: `UndoCenter` and `undoBar()` in `Sources/UndoBar.swift`. A deletion is saved at once, so closing the app doesn't bring anything back. The photo is moved to `Receipts-deleted` and erased when the offer ends or at the next launch. The bar shows only on the page on top. Splitting the bill anew withdraws a split's Undo, so nobody is asked twice.
+- Fixed on the way, from the pictures: the bar first covered the split page's own button. It now sits inside each sheet's navigation and makes room.
+- Verified: `scripts/test.sh`, 140 tests passed as US (iPhone 17) and as Germany (iPhone 17e), 5 of them new (`UndoTests`). Screenshots: Home and Activity in light, dark and `accessibility-large`, and one each in Aquarium and Night Market; bills and splits in light and `accessibility-large`; bills in dark; Home and bills on iPad. Recordings, looked at frame by frame: deleting from a payment's own page, and Undo on Activity and on the split page.
+- Not done / caveats: nobody was there, so Delete and Undo were run by `-demo-delete` and `-demo-undo`, not tapped. VoiceOver and Reduce Motion (a fade instead of a slide) were not run. The receipt photo coming back is checked by a test, not in a picture. Removing only a receipt photo, a category or a friend still has no Undo, and neither has turning Repeat off while editing a payment.
+- Looked at next: the first page of Type it, in light, dark and `accessibility-large`. Nothing new found.
+- Next: reminders after an amount changed is the top open item. New in AGENTS.md, section 6: Bills and Split at large text, and a ghost tab bar at launch that was there before this change.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-24 — Claude Code (8-hourly run) — Amounts in every region
 - Why: `scripts/test.sh` failed at the start, 4 of 134, with "US$162.80" for "$162.80". The iPhone 17 simulator had lost its preferences and reported the region `en_001`. The app had a real bug behind it: some amounts followed the phone's region and others didn't.

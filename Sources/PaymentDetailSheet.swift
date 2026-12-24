@@ -58,6 +58,7 @@ struct PaymentDetailSheet: View {
                     }
                     .padding(20)
                 }
+                .undoBar()
                 .background(Theme.background.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -85,7 +86,7 @@ struct PaymentDetailSheet: View {
                     .ignoresSafeArea()
                 }
                 .confirmationDialog(tx.isRefund ? "Delete this refund?" : "Delete this payment?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                    Button("Delete", role: .destructive) { store.delete(tx.id); dismiss() }
+                    Button("Delete", role: .destructive) { UndoCenter.shared.deletePayment(tx, from: store); dismiss() }
                 }
             } else {
                 Text("This payment was deleted.").foregroundStyle(Theme.secondary)
@@ -94,6 +95,12 @@ struct PaymentDetailSheet: View {
         .tint(Theme.accent)
         #if DEBUG
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-open-split") { splitting = true } }
+        .task {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard arguments.contains("-demo-delete"), arguments.contains("-open-payment"), let tx else { return }
+            try? await Task.sleep(for: .seconds(2))
+            UndoCenter.shared.deletePayment(tx, from: store); dismiss()
+        }
         #endif
     }
 

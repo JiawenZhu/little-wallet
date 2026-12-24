@@ -15,6 +15,7 @@
 		14F6F1812E3DD34657CB9364 /* ReceiptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10D0986F3F9221D052BB5D27 /* ReceiptTests.swift */; };
 		1A3F63F74E3B16C8F919D078 /* AddPaymentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA3D9C1E545FF97DE36E26A8 /* AddPaymentSheet.swift */; };
 		1CBEFC904485B9A26307A185 /* ReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F078937A2424E8F2B8B185D4 /* ReportTests.swift */; };
+		1D0BE064562895544FD37699 /* UndoBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 656C321DEB579898DFF91826 /* UndoBar.swift */; };
 		1DE5152F59D70C2822FD4403 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF927EF4B727EFDDD184A75A /* HomeView.swift */; };
 		1FD8064D3D21ACE47BAB338B /* SceneMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CC3396125D6F8550C0FBD41 /* SceneMotion.swift */; };
 		25F7A8DF7575E78D21E17426 /* PennyMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A561CD9CDD80B731084759EE /* PennyMemory.swift */; };
@@ -41,6 +42,7 @@
 		79EC7C28123EBCA5656196A8 /* VoiceMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4EE0138E8F0B14EB4038080 /* VoiceMotion.swift */; };
 		82B623335398A56EA9459FCF /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0A47613EBE9B00DA846A3F /* ActivityView.swift */; };
 		82B6D43862855B6C64B4DDC4 /* Insights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 765DFBB34DF6CBE31424562E /* Insights.swift */; };
+		883C4A67A72BC9C1D165B809 /* UndoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3436BD81C6FAB6CE87C2D3A /* UndoTests.swift */; };
 		89E1C138E26A4360AE7C76C3 /* RecurringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ECE8174C655B14EB99BB53D /* RecurringTests.swift */; };
 		8C0D75B1C160F7D1A45A7A98 /* VoiceAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AD324AE38ABBA6678D7986E /* VoiceAgent.swift */; };
 		92EE60910F53BE2F9AD236C3 /* ReportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA18D0850C01F8239CF8103 /* ReportSheet.swift */; };
@@ -108,6 +110,7 @@
 		62B185685F7AE2C4D9E5BFD9 /* ThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTests.swift; sourceTree = "<group>"; };
 		64B299A72B32D784FB4A5755 /* PennyMemoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PennyMemoryTests.swift; sourceTree = "<group>"; };
 		65623C6291A964B0B6295007 /* AquariumScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AquariumScene.swift; sourceTree = "<group>"; };
+		656C321DEB579898DFF91826 /* UndoBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UndoBar.swift; sourceTree = "<group>"; };
 		69B0343A10BD502330DCE28B /* SettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSheet.swift; sourceTree = "<group>"; };
 		6A77BF60709E426394B0F5C3 /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
 		6C0120D05E097C68F034061B /* MessagesRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesRequest.swift; sourceTree = "<group>"; };
@@ -123,6 +126,7 @@
 		99828F5A24DA9F118286956D /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		9C8D6B3970A45A85FE34E55A /* GetPaidSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetPaidSheet.swift; sourceTree = "<group>"; };
 		A10427ED38DDA9D4CC11AC35 /* VoiceParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceParserTests.swift; sourceTree = "<group>"; };
+		A3436BD81C6FAB6CE87C2D3A /* UndoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UndoTests.swift; sourceTree = "<group>"; };
 		A43E26128DEBE851820F9560 /* PaymentDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentDetailSheet.swift; sourceTree = "<group>"; };
 		A561CD9CDD80B731084759EE /* PennyMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PennyMemory.swift; sourceTree = "<group>"; };
 		A5B2299D2CEF64DC3CE97B62 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -194,6 +198,7 @@
 				23249D951487DAA8452FD484 /* TapNotifier.swift */,
 				3B595DAC5A8B8343C3CE7E2F /* TapSetupSheet.swift */,
 				99828F5A24DA9F118286956D /* Theme.swift */,
+				656C321DEB579898DFF91826 /* UndoBar.swift */,
 				39864111FB195DE6ED833135 /* VoiceAddSheet.swift */,
 				5AD324AE38ABBA6678D7986E /* VoiceAgent.swift */,
 				A940A9649CC1F45D0669B1B8 /* VoiceListener.swift */,
@@ -229,6 +234,7 @@
 				1509EDE56DC986B503657421 /* RegressionTests.swift */,
 				F078937A2424E8F2B8B185D4 /* ReportTests.swift */,
 				62B185685F7AE2C4D9E5BFD9 /* ThemeTests.swift */,
+				A3436BD81C6FAB6CE87C2D3A /* UndoTests.swift */,
 				9801CF8FCB138EDF87F2A412 /* UpgradeTests.swift */,
 				A10427ED38DDA9D4CC11AC35 /* VoiceParserTests.swift */,
 				511B5AF4480839003710DB5C /* WalletTests.swift */,
@@ -353,6 +359,7 @@
 				3FFA731E404B292388532E19 /* RegressionTests.swift in Sources */,
 				1CBEFC904485B9A26307A185 /* ReportTests.swift in Sources */,
 				14C6C8660096623F7BE2FD44 /* ThemeTests.swift in Sources */,
+				883C4A67A72BC9C1D165B809 /* UndoTests.swift in Sources */,
 				4DD9A10844EA4FE4A9206685 /* UpgradeTests.swift in Sources */,
 				0BB4BA3EF716666DDD218081 /* VoiceParserTests.swift in Sources */,
 				FF1191D72D6374BDA413CC97 /* WalletTests.swift in Sources */,
@@ -402,6 +409,7 @@
 				E7394E6565FB6CAF22A965DB /* TapNotifier.swift in Sources */,
 				02D2743344EAEFA6029011A3 /* TapSetupSheet.swift in Sources */,
 				C4308433115CC8E4E3FD8FE0 /* Theme.swift in Sources */,
+				1D0BE064562895544FD37699 /* UndoBar.swift in Sources */,
 				646CF41A026FED1E9F0FC7F2 /* VoiceAddSheet.swift in Sources */,
 				8C0D75B1C160F7D1A45A7A98 /* VoiceAgent.swift in Sources */,
 				5ED17F336BAFBBA7E8648E14 /* VoiceListener.swift in Sources */,

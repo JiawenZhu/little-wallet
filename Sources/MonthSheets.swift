@@ -197,6 +197,7 @@ struct CategoryMonthSheet: View {
                 }
                 .padding(18)
             }
+            .undoBar()
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(month.formatted(.dateTime.month(.wide).year()))
             .navigationBarTitleDisplayMode(.inline)

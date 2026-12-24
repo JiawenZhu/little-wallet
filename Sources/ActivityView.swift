@@ -103,9 +103,9 @@ struct ActivityView: View {
         .sheet(item: $splitting) { SplitSheet(store: store, transactionID: $0.id) }
         .confirmationDialog("Delete \(deleting?.merchant ?? "this payment")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { tx in
-            Button("Delete payment", role: .destructive) { withAnimation { store.delete(tx.id) } }
+            Button("Delete payment", role: .destructive) { withAnimation { UndoCenter.shared.deletePayment(tx, from: store) } }
         } message: { tx in
-            Text("\(tx.formattedAmount) on \(tx.date.formatted(.dateTime.month(.wide).day())). This can't be undone.")
+            Text("\(tx.formattedAmount) on \(tx.date.formatted(.dateTime.month(.wide).day()))")
         }
     }
 

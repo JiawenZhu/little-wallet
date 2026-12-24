@@ -38,6 +38,40 @@ enum ReceiptVault {
         try? FileManager.default.removeItem(at: thumbURL(id))
         cache.removeObject(forKey: id.uuidString as NSString)
     }
+
+    // MARK: Undo
+
+    /// Photos of payments just deleted, kept only while Undo is offered.
+    private static var asideFolder: URL {
+        let url = URL.applicationSupportDirectory.appending(path: "Receipts-deleted", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func setAside(_ id: UUID) {
+        move(id, from: folder, to: asideFolder)
+        cache.removeObject(forKey: id.uuidString as NSString)
+    }
+
+    static func putBack(_ id: UUID) { move(id, from: asideFolder, to: folder) }
+
+    /// Erases a deleted payment's photo for good.
+    static func discard(_ id: UUID) {
+        for name in names(id) { try? FileManager.default.removeItem(at: asideFolder.appending(path: name)) }
+    }
+
+    /// Erases what was left if the app closed while Undo was showing.
+    static func discardAll() { try? FileManager.default.removeItem(at: asideFolder) }
+
+    private static func names(_ id: UUID) -> [String] { [url(id).lastPathComponent, thumbURL(id).lastPathComponent] }
+
+    private static func move(_ id: UUID, from old: URL, to new: URL) {
+        let files = FileManager.default
+        for name in names(id) where files.fileExists(atPath: old.appending(path: name).path) {
+            try? files.removeItem(at: new.appending(path: name))
+            try? files.moveItem(at: old.appending(path: name), to: new.appending(path: name))
+        }
+    }
 }
 
 extension UIImage {

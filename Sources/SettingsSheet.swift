@@ -56,6 +56,7 @@ struct SettingsSheet: View {
                 .listRowBackground(Theme.card)
             }
             .scrollContentBackground(.hidden)
+            .undoBar()
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -157,13 +158,14 @@ struct RepeatingSheet: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .undoBar()
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Bills that repeat")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $adding) { AddPaymentSheet(store: store) }
         .confirmationDialog("Stop \(stopping?.merchant ?? "this bill")?", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }),
                             titleVisibility: .visible, presenting: stopping) { bill in
-            Button("Stop this bill", role: .destructive) { withAnimation { store.stopRecurring(bill.id) } }
+            Button("Stop this bill", role: .destructive) { withAnimation { UndoCenter.shared.stopBill(bill, in: store) } }
         } message: { _ in
             Text("It won't be added again. Payments already added stay.")
         }
