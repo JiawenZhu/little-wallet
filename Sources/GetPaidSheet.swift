@@ -50,6 +50,10 @@ struct MoneyRequest: Identifiable {
         static func offered(in locale: Locale = .current) -> [Way] { locale.region?.identifier == "US" ? allCases : [.message, .reminder] }
     }
 
+    /// The splits in this request whose payment changed since, so the amount asked for is out of date.
+    @MainActor
+    func changed(in payments: [Payment]) -> [ChangedSplit] { SplitService.changed(splits, in: payments) }
+
     func firstWay(of ways: [Way]) -> Way { asked ? .reminder : ways.first ?? .message }
 }
 
@@ -355,5 +359,26 @@ struct GetPaidSheet: View {
     private func asked() {
         for split in request.splits { service.markRequested(split: split.id, person: request.person.id) }
         dismiss()
+    }
+}
+
+extension View {
+    /// Before asking for a share that's out of date: split again first, or ask for the old share anyway.
+    func checksShares(_ request: Binding<MoneyRequest?>, payments: [Payment], again: @escaping (SentSplit) -> Void,
+                      anyway: @escaping (MoneyRequest) -> Void) -> some View {
+        let changed = request.wrappedValue?.changed(in: payments) ?? []
+        let title = changed.count == 1 ? "\(changed[0].split.title) is now \(money(changed[0].now))" : "\(changed.count) bills changed"
+        return alert(title, isPresented: Binding(get: { request.wrappedValue != nil }, set: { if !$0 { request.wrappedValue = nil } }),
+                     presenting: request.wrappedValue) { asked in
+            ForEach(changed) { item in
+                Button(changed.count == 1 ? "Split it again" : "Split \(item.split.title) again") { again(item.split) }
+            }
+            Button("Ask for \(money(asked.cents)) anyway") { anyway(asked) }
+            Button("Cancel", role: .cancel) {}
+        } message: { asked in
+            let first = MoneyMessage.firstName(asked.person.name)
+            Text(changed.count == 1 ? "You split \(money(changed[0].was)), so \(first)'s share is out of date."
+                 : "They changed after you split them, so \(first)'s shares are out of date.")
+        }
     }
 }

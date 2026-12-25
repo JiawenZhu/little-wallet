@@ -146,6 +146,8 @@ struct Insight: Equatable, Codable {
     var followUps: [AskQuestion] = []
     /// Messages Penny has written, shown as a card to open and send.
     var plan: PennyPlan? = nil
+    /// Bills to split again before asking for them. Like the plan, not kept in a saved chat.
+    var changed: [ChangedSplit] = []
     /// In a saved chat: what the card was. It can't be sent later, only asked for again.
     var closedPlan: String? = nil
 

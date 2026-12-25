@@ -116,6 +116,16 @@ struct SentSplit: Identifiable, Codable, Equatable {
     var isSettled: Bool { !shares.isEmpty && paidCount == shares.count }
 }
 
+/// A split whose payment changed afterwards, so its shares no longer fit.
+struct ChangedSplit: Identifiable, Equatable {
+    let split: SentSplit
+    let payment: Payment
+    var id: String { split.id }
+    /// What was split, and what the payment comes to now.
+    var was: Int { split.bill ?? split.totalCents }
+    var now: Int { payment.cents }
+}
+
 /// What a split item shows on the shelf: friends still owe you, or everyone has paid.
 enum SplitMark: Equatable {
     case waiting, settled
@@ -187,6 +197,13 @@ final class SplitService: ObservableObject {
         // Before the bill was saved with the split, only a split of the whole payment shows what it was.
         guard let bill = split.bill ?? (split.itemIDs.contains(tx.id) ? split.totalCents : nil) else { return nil }
         return bill == tx.cents ? nil : tx
+    }
+
+    /// The splits among these whose payment changed since, newest first.
+    static func changed(_ splits: [SentSplit], in payments: [Payment]) -> [ChangedSplit] {
+        splits.sorted { $0.createdAt > $1.createdAt }.compactMap { split in
+            changedPayment(for: split, in: payments).map { ChangedSplit(split: split, payment: $0) }
+        }
     }
 
     @discardableResult

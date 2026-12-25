@@ -20,6 +20,7 @@ final class ChangedSplitTests: XCTestCase {
         return (store, service, service.splits[0])
     }
 
+    @discardableResult
     private func again(_ service: SplitService, _ store: WalletStore, people: [SplitPerson], totals: [String: Int]) -> SentSplit {
         service.record(title: "Dinner", method: "Cash", people: people, itemIDs: [store.transactions[0].id], emojis: "", totals: totals,
                        bill: store.transactions[0].cents, replacing: service.splits[0].id)
@@ -87,6 +88,45 @@ final class ChangedSplitTests: XCTestCase {
         service.markReturned(split: split.id, person: "f1")
         XCTAssertEqual(service.splits[0].people.map(\.id), ["me", "f2"])
         XCTAssertNil(service.splits[0].shares["f1"])
+    }
+
+    func testPennySuggestsSplittingAgainBeforeReminding() throws {
+        let (store, service, split) = dinner(now: 60)
+        for said in ["Remind everyone who hasn't paid", "Remind Sam", "Remind Sam about dinner"] {
+            let reply = PennyPlanner.reply(to: said, splits: service, payments: store.transactions)
+            XCTAssertNil(reply.plan, "\(said): no message asks for the old $20")
+            XCTAssertEqual(reply.changed.map(\.id), [split.id])
+            XCTAssertEqual([reply.changed[0].was, reply.changed[0].now], [4000, 6000])
+            XCTAssertTrue(reply.text.contains("$60.00") && reply.text.contains("$40.00") && reply.text.contains("Split it again"), reply.text)
+        }
+        again(service, store, people: [me, sam], totals: ["me": 3000, "f1": 3000])
+        let after = PennyPlanner.reply(to: "Remind Sam", splits: service, payments: store.transactions)
+        XCTAssertEqual(try XCTUnwrap(after.plan).lines.map(\.cents), [3000])
+        XCTAssertTrue(after.changed.isEmpty)
+    }
+
+    func testPennyStillRemindsAboutBillsThatDidNotChange() throws {
+        let (store, service, split) = dinner(now: 60)
+        let taxi = store.add(merchant: "Taxi", amount: 18, source: .manual)
+        let ride = service.record(title: "Taxi", method: "Cash", people: [me, sam], itemIDs: [taxi.id], emojis: "", totals: ["me": 900, "f1": 900], bill: 1800)
+        let reply = PennyPlanner.reply(to: "Remind Sam", splits: service, payments: store.transactions)
+        let line = try XCTUnwrap(reply.plan?.lines.first)
+        XCTAssertEqual(line.cents, 900)
+        XCTAssertEqual(line.splitIDs, [ride.id], "Dinner isn't marked as asked")
+        XCTAssertFalse(line.message.contains("Dinner"), line.message)
+        XCTAssertEqual(reply.changed.map(\.id), [split.id])
+        XCTAssertTrue(reply.text.contains("left out Dinner"), reply.text)
+    }
+
+    func testAskingChecksForSharesThatAreOutOfDate() {
+        let (store, service, split) = dinner(now: 60)
+        let ask = { MoneyRequest(person: self.sam, contact: nil, splits: service.splits).changed(in: store.transactions).map(\.id) }
+        XCTAssertEqual(ask(), [split.id])
+        service.markPaid(split: split.id, person: "f1")
+        XCTAssertEqual(ask(), [], "nothing is owed, so nothing is asked")
+        service.markUnpaid(split: split.id, person: "f1")
+        again(service, store, people: [me, sam], totals: ["me": 3000, "f1": 3000])
+        XCTAssertEqual(ask(), [])
     }
 
     func testCarriedMoneySurvivesARelaunch() {

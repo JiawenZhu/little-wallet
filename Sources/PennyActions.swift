@@ -149,7 +149,7 @@ enum PennyPlanner {
 
     /// Answers with the conversation in mind, and remembers who and what the plan was about.
     @MainActor
-    static func reply(to raw: String, splits: SplitService, context: inout PennyContext) -> Insight {
+    static func reply(to raw: String, splits: SplitService, payments: [Payment] = [], context: inout PennyContext) -> Insight {
         var text = normalized(raw)
         var request = raw
         // Finishing what Penny just asked about: "Sam", "$5", "ok" or "never mind".
@@ -179,7 +179,7 @@ enum PennyPlanner {
             request = "\(action) \((who.isEmpty ? last.names : who).joined(separator: " and "))\(action == "remind" ? "" : dollars)"
                 + (action == "remind" ? "" : last.reason.map { " for \($0)" } ?? "")
         }
-        let answer = reply(to: request, splits: splits)
+        let answer = reply(to: request, splits: splits, payments: payments)
         // A question back ("Who should I ask?") keeps the action open for the next message.
         if answer.plan == nil, let wanted = kind(of: normalized(request)), wanted == .request, answer.text.contains("?") {
             let asked = normalized(request)
@@ -203,8 +203,9 @@ enum PennyPlanner {
     /// The word for a saved action. Chats from earlier versions may hold ones that no longer exist.
     private static func verb(_ kind: String) -> String { kind == "remind" ? "remind" : "request" }
 
+    /// `payments` shows which splits are out of date: those are split again first, not asked for at the old share.
     @MainActor
-    static func reply(to raw: String, splits: SplitService) -> Insight {
+    static func reply(to raw: String, splits: SplitService, payments: [Payment] = []) -> Insight {
         let text = normalized(raw)
         let people = knownPeople(splits)
         let (named, unsure) = named(in: text, people: people)
@@ -222,7 +223,15 @@ enum PennyPlanner {
         switch kind(of: text) {
         case .remind?:
             let everyone = named.isEmpty || ["everyone", "everybody", "all of them", "who hasn't", "who hasnt"].contains(where: text.contains)
-            let lines = unpaid(splits, only: everyone ? nil : ids(of: named, in: splits), about: text)
+            let only = everyone ? nil : ids(of: named, in: splits)
+            var lines = unpaid(splits, only: only, about: text)
+            let covered = Set(lines.flatMap(\.splitIDs))
+            let changed = SplitService.changed(splits.splits.filter { covered.contains($0.id) }, in: payments)
+            if !changed.isEmpty {
+                let everyLine = lines
+                lines = unpaid(splits, only: only, about: text, skipping: Set(changed.map(\.id)))
+                if lines.isEmpty { return Insight(text: splitFirst(changed, asking: everyLine), changed: changed) }
+            }
             guard !lines.isEmpty else {
                 return Insight(text: named.isEmpty ? "Everyone's paid up. Nobody to remind!"
                     : "\(ListFormatter.localizedString(byJoining: named.map(\.name))) \(named.count == 1 ? "doesn't" : "don't") owe you anything right now.")
@@ -230,7 +239,7 @@ enum PennyPlanner {
             return Insight(headline: money(lines.reduce(0) { $0 + $1.cents }),
                            text: lines.count == 1 ? "I wrote \(firstName(lines[0].name)) a friendly reminder. Open it in Messages and send it when you're ready."
                                : "\(lines.count) friends still owe you. I wrote each of them a friendly reminder to send in Messages.",
-                           plan: PennyPlan(kind: .remind, lines: lines))
+                           plan: PennyPlan(kind: .remind, lines: lines), changed: changed).leavingOut(changed)
 
         case .request?:
             let cents = amount(in: text)
@@ -268,6 +277,13 @@ enum PennyPlanner {
             return Insight(text: "Ask me anything about your spending, or let me write a message to a friend. Nothing is sent until you send it.",
                            followUps: menu)
         }
+    }
+
+    /// Every share asked about is out of date.
+    private static func splitFirst(_ changed: [ChangedSplit], asking lines: [PennyPlan.Line]) -> String {
+        let who = lines.count == 1 ? firstName(lines[0].name) : "everyone"
+        guard changed.count == 1 else { return "\(changed.count) bills changed after you split them. Split them again first, so I ask \(who) for the right amount." }
+        return "\(changed[0].split.title) is now \(money(changed[0].now)), but you split \(money(changed[0].was)). Split it again first, so I ask \(who) for the right amount."
     }
 
     /// Penny's box of things to do.
@@ -361,13 +377,14 @@ enum PennyPlanner {
 
     /// Everyone who still owes, one line each with everything they owe, biggest first.
     @MainActor
-    static func unpaid(_ splits: SplitService, only people: Set<String>?, about text: String) -> [PennyPlan.Line] {
+    static func unpaid(_ splits: SplitService, only people: Set<String>?, about text: String, skipping: Set<String> = []) -> [PennyPlan.Line] {
         var all = splits.splits.sorted { $0.createdAt > $1.createdAt }
         // "remind them about Trader Joe's" picks that split when its title is mentioned.
         let named = all.filter { split in
             split.title.lowercased().split(separator: " ").contains { $0.count >= 4 && text.contains($0) }
         }
         if !named.isEmpty { all = named }
+        all.removeAll { skipping.contains($0.id) }
         return SettleBalance.from(all)
             .filter { $0.owed > 0 && (people?.contains($0.id) ?? true) }
             .map { balance in
@@ -379,6 +396,17 @@ enum PennyPlanner {
                                       message: MoneyMessage.reminder(friend: balance.person.name, owed: balance.owed,
                                                                      splits: open.map { ($0.title, $0.createdAt) }))
             }
+    }
+}
+
+private extension Insight {
+    /// Says which bills a reminder doesn't cover, and why.
+    func leavingOut(_ changed: [ChangedSplit]) -> Insight {
+        guard !changed.isEmpty else { return self }
+        var insight = self
+        insight.text += changed.count == 1 ? " I left out \(changed[0].split.title), which changed after you split it."
+            : " I left out \(changed.count) bills that changed after you split them."
+        return insight
     }
 }
 
@@ -453,5 +481,69 @@ struct PlanCard: View {
         withAnimation(.snappy) { _ = chat.sent.insert(line.id) }
         if let person = line.personID { for split in line.splitIDs { splits.markRequested(split: split, person: person) } }
         PennyChat.shared.record(done: "\(plan.kind == .remind ? "Reminder" : "Request") to \(line.name) · \(money(line.cents))")
+    }
+}
+
+/// Bills whose amount changed after they were split. Each opens ready to split again; then Penny can write the reminder.
+struct ChangedSplitsCard: View {
+    @ObservedObject var store: WalletStore
+    let changed: [ChangedSplit]
+    let ask: (AskQuestion) -> Void
+    @ObservedObject private var splits = SplitService.shared
+    @EnvironmentObject private var router: AppRouter
+    @State private var opened: ChangedSplit?
+
+    /// Still out of date: a new split replaces the old one, and the amount may have been put back.
+    private var left: [ChangedSplit] { SplitService.changed(splits.splits.filter { split in changed.contains { $0.id == split.id } }, in: store.transactions) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if left.isEmpty {
+                Label("The shares are up to date", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.accent)
+                button("Write the reminder", "bell.fill") {
+                    ask(AskQuestion(text: "Remind who owes me", symbol: "bell.fill", intent: .act("remind everyone who hasn't paid")))
+                }
+                .accessibilityIdentifier("changed-remind")
+            }
+            ForEach(left) { item in
+                if item.id != left.first?.id { Divider() }
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.split.title).font(.headline).foregroundStyle(Theme.ink)
+                        Text("Split at \(money(item.was)), now \(money(item.now))").font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                    button("Split \(money(item.now)) again", "arrow.counterclockwise") { opened = item }
+                        .accessibilityIdentifier("changed-split-\(item.split.title)")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .cardSurface(22)
+        .onChange(of: opened != nil) { _, up in router.covered = up }
+        .sheet(item: $opened) { SplitSheet(store: store, transactionID: $0.payment.id, opening: $0.split, startsAgain: true) }
+        #if DEBUG
+        // `-demo-remind again` presses the first button.
+        .task {
+            guard UserDefaults.standard.string(forKey: "demo-remind") == "again" else { return }
+            try? await Task.sleep(for: .seconds(1))
+            opened = left.first
+            // With `-demo-again-save`, closes the page after it saved, to show the card again.
+            guard ProcessInfo.processInfo.arguments.contains("-demo-again-save") else { return }
+            try? await Task.sleep(for: .seconds(4))
+            opened = nil
+        }
+        #endif
+    }
+
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(PressableStyle())
     }
 }

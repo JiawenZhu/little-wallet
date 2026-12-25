@@ -39,7 +39,7 @@ struct AskView: View {
                         ForEach(turns) { turn in
                             YourBubble(text: turn.question)
                             if let answer = turn.answer {
-                                PennyReply(insight: answer, ask: ask)
+                                PennyReply(store: store, insight: answer, ask: ask)
                                     .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
                             } else {
                                 PennyTyping().transition(.opacity)
@@ -260,7 +260,7 @@ struct AskView: View {
         typed = ""
         typing = false
         memory.asked(shown, topics: ["act"])
-        let reply = PennyPlanner.reply(to: request, splits: splits, context: &chat.context)
+        let reply = PennyPlanner.reply(to: request, splits: splits, payments: store.transactions, context: &chat.context)
         start(shown)
         after(.milliseconds(reduceMotion ? 0 : 900)) { finish(reply) }
     }
@@ -384,6 +384,7 @@ private struct YourBubble: View {
 
 /// Penny's answer: what she says, the number, a small receipt of what's behind it, and quick replies.
 private struct PennyReply: View {
+    let store: WalletStore
     let insight: Insight
     let ask: (AskQuestion) -> Void
     @State private var shown = false
@@ -404,6 +405,9 @@ private struct PennyReply: View {
                 Label("\(closed) · ask again to send", systemImage: "clock.arrow.circlepath")
                     .font(.caption.weight(.semibold)).foregroundStyle(Theme.onPage).readableOnScene()
                     .padding(.leading, 44)
+            }
+            if !insight.changed.isEmpty {
+                ChangedSplitsCard(store: store, changed: insight.changed, ask: ask).padding(.leading, 40)
             }
             if !insight.followUps.isEmpty, insight.followUps.allSatisfy(\.isChoice) {
                 ChoiceBox(choices: insight.followUps, ask: ask).padding(.leading, 40)

@@ -41,10 +41,10 @@ Suggested entry:
 - **Privacy and review:** the previously published App Privacy URL was still the Little Fridge privacy policy at the last inspection. Review the policy, privacy labels, age rating, third-party services, and actual data flows for Little Wallet before submitting. Do not guess privacy declarations or claim the app is ready for review merely because a build is valid.
 - **User control:** preserve unrelated work, and do not submit for App Review, publish, or alter monetization as an incidental side effect. Ask only when a necessary decision or authorization is genuinely missing.
 
-## Current state — 2026-12-24
+## Current state — 2026-12-25
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 140 tests passed on the iPhone 17 simulator with Xcode 27.1, and as Germany on the iPhone 17e. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 143 tests passed on the iPhone 17 simulator with Xcode 27.1, and as Germany on the iPhone 17e. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,16 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-25 — Claude Code (8-hourly run) — Reminders for the right share
+- Changed: when a payment's amount changed after it was split, asking a friend for their old share now stops first. Friends and the split's own page say "Trader Joe's is now $27.65" and offer Split it again, Ask for $7.21 anyway, or Cancel. Split it again goes straight to choosing.
+- Changed: Penny no longer writes a reminder for an out-of-date share. She says what changed and shows a card with Split again; afterwards the card offers to write the reminder. Bills that didn't change are still reminded about, and she says which one she left out. She has no "ask anyway"; Friends does.
+- How: `SplitService.changed` and `ChangedSplit`, `checksShares` in `GetPaidSheet.swift`, `ChangedSplitsCard` in `PennyActions.swift`. `PennyPlanner.reply` takes the payments. Nothing new is saved.
+- Verified: before the change, Penny wrote a $7.21 reminder for the $27.65 bill (screenshot). Afterwards `scripts/test.sh`: 143 tests passed as US (iPhone 17) and as Germany (iPhone 17e), 3 of them new in `ChangedSplitTests`. Screenshots on iPhone 17e: Penny and the Friends question in light, dark and `accessibility-large`; Penny in Aquarium and Night Market; the split page's question, both answers from Friends, and Penny's card before and after splitting again, in light. Penny and the Friends question on iPad, in light.
+- Not done / caveats: nobody was there, so the buttons were run by `-demo-remind`, not tapped; the answers on the split page were not run. A reminder that leaves one bill out and covers another is checked by a test, not in a picture. "Owed to you" on Home and Friends, and Penny's answer to "who owes me", still count the old share until it's split again.
+- Looked at next: Say it, but iOS's speech permission question covered it, so the arrow stays there. Its number reading has a bug, now in AGENTS.md, section 6.
+- Next: removing every item from a payment that was split by item is now the top open item.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-24 — Claude Code (8-hourly run) — Undo after deleting
 - Changed: deleting a payment, refund or split, or stopping a repeating bill, now shows a bar with Undo for 8 seconds (30 with VoiceOver). Undo brings back the payment as it was, with its receipt photo and its split; a split with who has paid; a bill in its old place. Only the newest deletion can be undone. Deleting still asks first, and Activity no longer says it can't be undone.

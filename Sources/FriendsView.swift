@@ -39,7 +39,11 @@ struct FriendsView: View {
     @ObservedObject private var service = SplitService.shared
     @EnvironmentObject private var router: AppRouter
     @State private var opened: SentSplit?
+    /// `opened` goes straight to splitting again.
+    @State private var again = false
     @State private var asking: MoneyRequest?
+    /// A request with a share that's out of date, until the person says to ask anyway.
+    @State private var checking: MoneyRequest?
     @State private var grown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -74,12 +78,23 @@ struct FriendsView: View {
         .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.8).delay(0.1)) { grown = true } }
         #if DEBUG
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-open-friendsplit") { opened = splits.first } }
+        // `-demo-remind check` presses Remind for the first friend who owes; `again` and `anyway` then answer the question.
+        .task {
+            guard let answer = UserDefaults.standard.string(forKey: "demo-remind"), router.tab == .friends,
+                  let balance = balances.first(where: { $0.owed > 0 }) else { return }
+            try? await Task.sleep(for: .seconds(1))
+            ask(balance)
+            guard answer != "check", let request = checking else { return }
+            try? await Task.sleep(for: .seconds(2))
+            checking = nil
+            if answer == "anyway" { asking = request } else if let split = request.changed(in: store.transactions).first?.split { splitAgain(split) }
+        }
         #endif
         .onChange(of: opened != nil || asking != nil) { _, up in router.covered = up }
         .sheet(item: $opened) { split in
             // With its payment still here, a split can be done again from its own page.
             if let tx = SplitService.payment(for: split, in: store.transactions) {
-                SplitSheet(store: store, transactionID: tx.id, opening: split)
+                SplitSheet(store: store, transactionID: tx.id, opening: split, startsAgain: again)
             } else {
                 NavigationStack {
                     SentSplitView(split: split)
@@ -92,6 +107,17 @@ struct FriendsView: View {
             }
         }
         .sheet(item: $asking) { GetPaidSheet(request: $0) }
+        .checksShares($checking, payments: store.transactions, again: splitAgain, anyway: { asking = $0 })
+    }
+
+    private func ask(_ balance: SettleBalance) {
+        let request = request(balance)
+        if request.changed(in: store.transactions).isEmpty { asking = request } else { checking = request }
+    }
+
+    private func splitAgain(_ split: SentSplit) {
+        again = true
+        opened = split
     }
 
     /// Everything this friend owes, across every split.
@@ -171,7 +197,7 @@ struct FriendsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if balance.owed > 0 {
                 HStack(spacing: 8) {
-                Button { asking = request(balance) } label: {
+                Button { ask(balance) } label: {
                     Text(request(balance).asked ? "Remind" : "Ask").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                         .padding(.horizontal, 14).frame(height: 36).background(Theme.softGreen, in: Capsule())
                 }
@@ -201,7 +227,7 @@ struct FriendsView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Bills you split")
             ForEach(Array(splits.enumerated()), id: \.element.id) { index, split in
-                Button { opened = split } label: { splitCard(split) }
+                Button { again = false; opened = split } label: { splitCard(split) }
                     .buttonStyle(PressableStyle())
                     .offset(y: grown ? 0 : 24).opacity(grown ? 1 : 0)
                     .animation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.05 * Double(min(index, 6))), value: grown)

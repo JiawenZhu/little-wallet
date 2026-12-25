@@ -8,6 +8,8 @@ struct SplitSheet: View {
     var presetPeople: [String] = []
     /// The split to show first, when opened from Friends.
     var opening: SentSplit? = nil
+    /// Goes straight to splitting it again, when its amount changed.
+    var startsAgain = false
     @ObservedObject private var service = SplitService.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -306,10 +308,11 @@ struct SplitSheet: View {
         // A receipt's even split was filed under the payment; one by item, under its things.
         if let sent, allItems.count > 1, !sent.itemIDs.contains(transactionID) { mode = .byItem }
         withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.8)) { appeared = true }
+        if startsAgain, let sent { splitAgain(sent.id) }
         #if DEBUG
         // `-demo-again` presses Split again, and `-demo-again-save` saves it too.
         let arguments = ProcessInfo.processInfo.arguments
-        if let sent, arguments.contains("-demo-again") || arguments.contains("-demo-again-save") {
+        if let sent = sent ?? (startsAgain ? opening : nil), arguments.contains("-demo-again") || arguments.contains("-demo-again-save") {
             splitAgain(sent.id)
             if arguments.contains("-demo-again-save") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { save() } }
         }
@@ -670,6 +673,8 @@ struct SentSplitView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var shown = false
     @State private var asking: MoneyRequest?
+    /// A request for a share that's out of date, until the person says to ask anyway.
+    @State private var checking: MoneyRequest?
     @State private var confirmingDelete = false
 
     private var current: SentSplit { service.splits.first { $0.id == split.id } ?? split }
@@ -708,6 +713,7 @@ struct SentSplitView: View {
         .onAppear { withAnimation { shown = true } }
         .sensoryFeedback(.success, trigger: current.paidCount)
         .sheet(item: $asking) { GetPaidSheet(request: $0) }
+        .checksShares($checking, payments: changed.map { [$0] } ?? [], again: { _ in onNewSplit?() }, anyway: { asking = $0 })
         #if DEBUG
         .task {
             // Once: Undo shows this page again.
@@ -740,7 +746,8 @@ struct SentSplitView: View {
     }
 
     private func ask(_ person: SplitPerson) {
-        asking = MoneyRequest(person: person, contact: service.contact(for: person), splits: [current])
+        let request = MoneyRequest(person: person, contact: service.contact(for: person), splits: [current])
+        if changed == nil { asking = request } else { checking = request }
     }
 
     /// The amount was edited after splitting: says so, and offers to share out the new one.
