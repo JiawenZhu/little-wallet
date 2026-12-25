@@ -132,7 +132,7 @@ struct AddPaymentSheet: View {
     /// A split payment, or one a bill adds, can't turn into a refund: friends and the bill still count on it.
     private var canRefund: Bool {
         guard let editing else { return true }
-        return bill == nil && SplitService.shared.mark(for: editing.splitIDs) == nil
+        return bill == nil && SplitService.shared.mark(for: editing) == nil
     }
 
     private var kindPicker: some View {

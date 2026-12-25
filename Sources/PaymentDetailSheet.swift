@@ -34,7 +34,7 @@ struct PaymentDetailSheet: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if let split = splits.splits(for: tx.splitIDs).first, SplitService.changedPayment(for: split, in: [tx]) != nil {
+                        if let split = splits.splits(for: tx).first, SplitService.changedPayment(for: split, in: [tx]) != nil {
                             Button { splitting = true } label: {
                                 Label("You split \(money(split.bill ?? split.totalCents)). Split the new amount", systemImage: "person.2.fill")
                                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
@@ -268,7 +268,7 @@ struct PaymentDetailSheet: View {
     }
 
     private func splitButton(_ tx: Payment) -> some View {
-        let mark = splits.mark(for: tx.splitIDs)
+        let mark = splits.mark(for: tx)
         return Button { splitting = true } label: {
             Label(mark == nil ? "Split the bill" : mark == .settled ? "Split · everyone paid" : "Split · see who paid",
                   systemImage: mark == .settled ? "checkmark.circle.fill" : "person.2.fill")

@@ -264,7 +264,7 @@ struct HomeView: View {
                         if tx.id != latest.first?.id { Divider().padding(.leading, 70) }
                         // A tap with no amount goes straight to filling it in.
                         Button { if tx.cents == 0 { editing = tx } else { opened = tx } } label: {
-                            PaymentRow(tx: tx, split: splits.mark(for: tx.splitIDs), showsDay: true)
+                            PaymentRow(tx: tx, split: splits.mark(for: tx), showsDay: true)
                                 .padding(.horizontal, 14).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

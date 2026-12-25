@@ -314,7 +314,7 @@ struct CategoryMonthSheet: View {
                 }
                 .padding(.top, 14).padding(.bottom, 4)
                 ForEach(group.payments) { tx in
-                    PaymentRow(tx: tx, split: splits.mark(for: tx.splitIDs))
+                    PaymentRow(tx: tx, split: splits.mark(for: tx))
                         .contentShape(Rectangle())
                         .onTapGesture { opened = tx }
                     if tx.id != group.payments.last?.id { Divider().padding(.leading, 62) }

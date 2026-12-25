@@ -302,9 +302,9 @@ struct SplitSheet: View {
         }
         if chosen.isEmpty { chosen = Set(itemIDs) }
         for item in allItems where prices[item.id] == nil { prices[item.id] = item.price ?? 0 }
-        // Pick up where you left off if these items were split already.
+        // Pick up where you left off if this payment was split already.
         if sent == nil { sent = opening }
-        if sent == nil, let latest = service.splits(for: itemIDs + [transactionID]).first { sent = latest }
+        if sent == nil, let latest = transaction.flatMap({ service.splits(for: $0).first }) { sent = latest }
         // A receipt's even split was filed under the payment; one by item, under its things.
         if let sent, allItems.count > 1, !sent.itemIDs.contains(transactionID) { mode = .byItem }
         withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.8)) { appeared = true }
@@ -368,7 +368,7 @@ struct SplitSheet: View {
         UndoCenter.shared.splitWasReplaced()
         let split = service.record(title: title, method: transaction.map(Self.method) ?? "Apple Pay", people: people,
                                    itemIDs: lines.map(\.id), emojis: emojis, totals: totals,
-                                   bill: transaction.flatMap { $0.cents > 0 ? $0.cents : nil } ?? grandTotal, replacing: replacing)
+                                   bill: transaction.flatMap { $0.cents > 0 ? $0.cents : nil } ?? grandTotal, payment: transactionID, replacing: replacing)
         replacing = nil
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { sent = split }
     }

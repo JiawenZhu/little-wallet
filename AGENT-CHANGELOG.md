@@ -44,7 +44,7 @@ Suggested entry:
 ## Current state — 2026-12-25
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 143 tests passed on the iPhone 17 simulator with Xcode 27.1, and as Germany on the iPhone 17e. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 147 tests passed on the iPhone 17 simulator with Xcode 27.1, as US and as Germany. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,15 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-25 — Claude Code (8-hourly run) — A split stays with its payment
+- Fixed: a payment split by item lost its split when all of its items were removed. "Paid back" disappeared, the month went up by what friends had paid, and the payment could be split a second time. The split was filed only under the items.
+- How: `SentSplit.paymentID`, saved with every new split. `linkPayments` adds it to earlier splits when the app opens, while their items are still there; without it they are still found by their items. `splits(for:)` and `mark(for:)` now take the payment.
+- Verified: the new test failed before the fix ($40 spent instead of $15). Afterwards `scripts/test.sh`: 147 tests passed as US and as Germany (both iPhone 17), 4 of them new in `SplitLinkTests`; one saves a split the old way, links it, removes the items and opens it again. Screenshots on iPhone 17e with `-demo-removed-items`: payment details and Activity in light, dark and `accessibility-large`, and the split page in light.
+- Not done / caveats: a split that lost its payment before this version can't be found again; it still shows in Friends. Nobody was there, so the items were removed by the debug argument, not in the editor. Not looked at on iPad or in Aquarium and Night Market, since no layout changed.
+- Looked at next: Say it, in light only, with nothing wrong. The iPhone 17 ignored dark and large text again, so the arrow stays there. Activity cuts "paid back · your share" short at the ordinary text size; now in AGENTS.md, section 6.
+- Next: spoken amounts over a hundred are now the top open item.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-25 — Claude Code (8-hourly run) — Reminders for the right share
 - Changed: when a payment's amount changed after it was split, asking a friend for their old share now stops first. Friends and the split's own page say "Trader Joe's is now $27.65" and offer Split it again, Ask for $7.21 anyway, or Cancel. Split it again goes straight to choosing.

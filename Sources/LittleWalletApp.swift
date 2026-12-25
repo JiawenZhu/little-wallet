@@ -15,7 +15,7 @@ struct LittleWalletApp: App {
             RootView(store: store)
                 .onOpenURL { url in if !CashRelay.shared.handle(url) { _ = store.handleIncomingURL(url) } }
                 .onChange(of: phase, initial: true) { _, now in
-                    if now == .active { store.reloadSaved(); store.logDueRecurring() }
+                    if now == .active { store.reloadSaved(); store.logDueRecurring(); SplitService.shared.linkPayments(store.transactions) }
                 }
                 .preferredColorScheme(style.scheme(appearance))
                 .tint(Theme.accent)
@@ -102,6 +102,17 @@ extension WalletStore {
                                            totals: [me.id: parts[0], sam.id: parts[1], jing.id: parts[2]], bill: tx.cents)
                 service.markPaid(split: split.id, person: sam.id, via: "Apple Cash")
                 tx.amount = edited
+                store.update(tx)
+            }
+        }
+        // The newest payment, split by item with Sam paid, then every item removed (`-demo-removed-items`).
+        if ProcessInfo.processInfo.arguments.contains("-demo-removed-items"), var tx = store.transactions.first {
+            let service = SplitService.shared, me = SplitPerson(id: "me", name: "You", colorIndex: 0, isMe: true)
+            if let sam = service.rememberFriend(named: "Sam Lee") {
+                let split = service.record(title: tx.merchant, method: tx.card, people: [me, sam], itemIDs: tx.items.map(\.id), emojis: "🍓",
+                                           totals: [me.id: tx.cents - 1082, sam.id: 1082], bill: tx.cents, payment: tx.id)
+                service.markPaid(split: split.id, person: sam.id, via: "Apple Cash")
+                tx.items = []
                 store.update(tx)
             }
         }

@@ -111,7 +111,7 @@ struct ActivityView: View {
 
     private func row(_ tx: Payment) -> some View {
         Button { if tx.cents == 0 { editing = tx } else { opened = tx } } label: {
-            PaymentRow(tx: tx, split: splits.mark(for: tx.splitIDs)).contentShape(Rectangle())
+            PaymentRow(tx: tx, split: splits.mark(for: tx)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets(top: 1, leading: 14, bottom: 1, trailing: 14))
