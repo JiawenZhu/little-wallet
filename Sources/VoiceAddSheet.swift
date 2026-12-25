@@ -8,6 +8,7 @@ struct VoiceAddSheet: View {
     @ObservedObject private var service = SplitService.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Step: Equatable { case listening, typing, thinking, review, split(UUID) }
     @State private var step: Step = .listening
@@ -274,24 +275,15 @@ struct VoiceAddSheet: View {
             Divider()
             ForEach($plan.lines) { $line in
                 let order = Double(plan.lines.firstIndex(where: { $0.id == line.id }) ?? 0)
-                HStack(spacing: 10) {
-                    Text(SplitService.emoji(for: line.name, category: .guess(merchant: plan.store, items: [line.name]))).font(.title3)
-                    VStack(alignment: .leading, spacing: 1) {
-                        TextField("Item", text: $line.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        if line.quantity > 1 { Text("×\(line.quantity)").font(.caption).foregroundStyle(Theme.secondary) }
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 10) { lineName($line); Spacer(minLength: 0); removeButton(line) }
+                            HStack { Spacer(minLength: 0); priceField(line) }
+                        }
+                    } else {
+                        HStack(spacing: 10) { lineName($line); Spacer(minLength: 0); priceField(line); removeButton(line) }
                     }
-                    Spacer()
-                    HStack(spacing: 1) {
-                        Text("$").foregroundStyle(Theme.secondary)
-                        TextField("0.00", text: priceBinding(line.id)).keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing).frame(width: 64)
-                    }
-                    .font(.body.weight(.bold).monospacedDigit())
-                    Button { plan.lines.removeAll { $0.id == line.id } } label: {
-                        Image(systemName: "minus.circle.fill").foregroundStyle(Theme.secondary.opacity(0.6))
-                            .frame(width: 44, height: 44).contentShape(Rectangle()).padding(.horizontal, -10)
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("Remove \(line.name)")
                 }
                 .modifier(Reveal(on: revealed, delay: 0.08 + order * 0.06))
             }
@@ -307,6 +299,34 @@ struct VoiceAddSheet: View {
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
     }
 
+    @ViewBuilder private func lineName(_ line: Binding<VoicePlan.Line>) -> some View {
+        let name = line.wrappedValue.name, quantity = line.wrappedValue.quantity
+        Text(SplitService.emoji(for: name, category: .guess(merchant: plan.store, items: [name]))).font(.title3)
+        VStack(alignment: .leading, spacing: 1) {
+            TextField("Item", text: line.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+            if quantity > 1 { Text("×\(quantity)").font(.caption).foregroundStyle(Theme.secondary) }
+        }
+    }
+
+    /// As wide as its price, so "1250.00" is never cut off.
+    private func priceField(_ line: VoicePlan.Line) -> some View {
+        HStack(spacing: 1) {
+            Text("$").foregroundStyle(Theme.secondary)
+            TextField("0.00", text: priceBinding(line.id)).keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing).fixedSize().frame(minWidth: 64, alignment: .trailing)
+        }
+        .font(.body.weight(.bold).monospacedDigit())
+        .layoutPriority(1)
+    }
+
+    private func removeButton(_ line: VoicePlan.Line) -> some View {
+        Button { plan.lines.removeAll { $0.id == line.id } } label: {
+            Image(systemName: "minus.circle.fill").foregroundStyle(Theme.secondary.opacity(0.6))
+                .frame(width: 44, height: 44).contentShape(Rectangle()).padding(.horizontal, -10)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Remove \(line.name)")
+    }
+
     private var splitCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(isOn: $plan.wantsSplit.animation()) {
@@ -316,19 +336,23 @@ struct VoiceAddSheet: View {
             if plan.wantsSplit {
                 let names = ["You"] + plan.people + Array(repeating: "Someone", count: max(0, plan.sharers - plan.people.count - 1))
                 ForEach(Array(zip(names.indices, names)), id: \.0) { index, name in
-                    HStack(spacing: 10) {
-                        Text(String(name.prefix(1))).font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                            .frame(width: 32, height: 32).background(SplitPerson.palette[index % SplitPerson.palette.count], in: Circle())
-                        Text(name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        if index > 0 && index <= plan.people.count {
-                            Button { plan.people.remove(at: index - 1) } label: {
-                                Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary.opacity(0.5))
+                    let share = Text(money(plan.shares[safe: index] ?? 0)).font(.body.weight(.bold).monospacedDigit())
+                        .foregroundStyle(index == 0 ? Theme.secondary : Theme.ink).lineLimit(1).fixedSize()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        HStack(spacing: 10) {
+                            Text(String(name.prefix(1))).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                                .frame(width: 32, height: 32).background(SplitPerson.palette[index % SplitPerson.palette.count], in: Circle())
+                            Text(name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            if index > 0 && index <= plan.people.count {
+                                Button { plan.people.remove(at: index - 1) } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary.opacity(0.5))
+                                }
+                                .buttonStyle(.plain).accessibilityLabel("Remove \(name)")
                             }
-                            .buttonStyle(.plain).accessibilityLabel("Remove \(name)")
+                            Spacer(minLength: 0)
+                            if !typeSize.isAccessibilitySize { share }
                         }
-                        Spacer()
-                        Text(money(plan.shares[safe: index] ?? 0)).font(.body.weight(.bold).monospacedDigit())
-                            .foregroundStyle(index == 0 ? Theme.secondary : Theme.ink)
+                        if typeSize.isAccessibilitySize { share }
                     }
                 }
                 Text(plan.people.isEmpty ? "You'll pick who's sharing next." : "Each share is exact to the cent. Next, ask each friend for theirs.")

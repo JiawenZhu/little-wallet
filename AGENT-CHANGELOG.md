@@ -44,7 +44,7 @@ Suggested entry:
 ## Current state — 2026-12-25
 
 - Tabs: Home, Activity, +, Friends, Penny. Settings holds taps, repeating bills, categories, appearance and your name. Light and dark mode, iPhone and iPad.
-- 147 tests passed on the iPhone 17 simulator with Xcode 27.1, as US and as Germany. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
+- 150 tests passed on the simulator with Xcode 27.1, as US and as Germany. Nothing from this version has been tested with a real tap at a store, or uploaded to TestFlight.
 - What to do next is in [AGENTS.md](AGENTS.md), section 6. An 8-hourly local task works through it.
 
 ## Earlier state — observed 2026-11-08 (historical; PayPal, server and file names below are out of date)
@@ -100,6 +100,17 @@ Moved to [AGENTS.md](AGENTS.md), section 6, on 2026-12-23, so there is one list.
 Installing on the owner's phone, only when asked: as of 2026-12-23 the app under `com.jiawenzhu.littlefridge` is Little Wallet. Back up its container with `devicectl device copy from`, build with the normal bundle id, and install over it. Building with another id would add a second, empty app that the tap automation doesn't reach.
 
 ## Change log
+
+### 2026-12-25 — Claude Code (8-hourly run) — Say it reads amounts over a hundred
+- Fixed: the plain rules behind Say it read "two hundred fifty dollars" as $50 and "one hundred twenty five" as $25, and missed "a hundred" and "two thousand". All are right now, with "a hundred and fifty", "nineteen hundred" and "twenty-five".
+- Fixed: "$1,250 rent" became rent for $250, and "Sofa $1,250.50" a $1 sofa and a second $250.50 line, because the comma was read as the end of an item. Speech is likely to write it that way, though that wasn't checked with a microphone.
+- Fixed: the review page cut prices off ("1250…", and "2…" for $250.00 at large text). A price is now as wide as it needs. At accessibility sizes the price, and each friend's share, sits on its own line.
+- How: `VoiceParser.numbersFromWords` and `spokenNumber` in `VoiceAgent.swift`; `priceField`, `lineName` and `removeButton` in `VoiceAddSheet.swift`. Nothing saved has changed.
+- Verified: the 3 new tests in `VoiceParserTests` failed first. Afterwards `scripts/test.sh`: 150 tests passed as US (iPhone 17) and as Germany (iPhone 17e). Screenshots of the review page on iPhone 17e in light, dark, `accessibility-medium` and `accessibility-large`, in Aquarium and Night Market, and on iPad in light.
+- Not done / caveats: sentences were given by `-voice-text` and `-voice-demo`, not spoken into a microphone, and nothing was tapped or saved by hand. "Two hundred three hundred" with nothing between, "a hundred and five thousand" and "$2 thousand" are still misread. The final share layout was looked at in `accessibility-medium`, not `accessibility-large`, where the button covers it until you scroll.
+- Looked at next: Say it's listening page, in dark and large text, with words on it; its opening examples were not caught in a picture. The spoken words don't grow with the text size; that and two small things on the review page are in AGENTS.md, section 6. The arrow moves to Scan a receipt.
+- Next: Activity's filter chips at large text are now the top open item.
+- Commit: the commit that adds this entry.
 
 ### 2026-12-25 — Claude Code (8-hourly run) — A split stays with its payment
 - Fixed: a payment split by item lost its split when all of its items were removed. "Paid back" disappeared, the month went up by what friends had paid, and the payment could be split a second time. The split was filed only under the items.

@@ -308,32 +308,78 @@ enum VoiceParser {
         return clean.prefix(1).uppercased() + clean.dropFirst()
     }
 
-    /// "seven dollars" → "7 dollars", "twenty five" → "25".
+    /// "seven dollars" → "7 dollars", "two hundred and fifty" → "250", "$1,250" → "$1250".
     static func numbersFromWords(_ text: String) -> String {
-        let units = ["zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
-                     "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
-                     "seventeen": 17, "eighteen": 18, "nineteen": 19]
-        let tens = ["twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90]
-        var out: [String] = []
-        var number: Int?
-        func flush() { if let n = number { out.append(String(n)); number = nil } }
-        for token in text.split(separator: " ").map(String.init) {
-            let word = token.lowercased().trimmingCharacters(in: .punctuationCharacters)
-            let trailing = token.last.map { $0.isPunctuation && $0 != "'" ? String($0) : "" } ?? ""
-            if let ten = tens[word] {
-                flush(); number = ten
-            } else if let unit = units[word] {
-                if let n = number, n >= 20, n % 10 == 0, unit < 10 { number = n + unit } else { flush(); number = unit }
-            } else if word == "hundred", let n = number {
-                number = n * 100
-            } else {
-                flush(); out.append(token); continue
-            }
-            if !trailing.isEmpty { flush(); out[out.count - 1] += trailing }
+        // The comma in "$1,250" would read as the end of one thing and the start of the next.
+        let text = text.replacing(#/\d{1,3}(?:,\d{3})+(?!\d)/#) { $0.output.replacing(",", with: "") }
+        let tokens = text.split(separator: " ").map(String.init).flatMap { token -> [String] in
+            let parts = token.split(separator: "-").map(String.init)
+            return parts.count > 1 && parts.allSatisfy { isNumberWord(bare($0)) } ? parts : [token]
         }
-        flush()
+        var out: [String] = []
+        var index = 0
+        while index < tokens.count {
+            if let (value, end) = spokenNumber(in: tokens, from: index) {
+                out.append(String(value) + (endMark(tokens[end - 1]) ?? ""))
+                index = end
+            } else {
+                out.append(tokens[index])
+                index += 1
+            }
+        }
         return out.joined(separator: " ")
     }
+
+    /// The longest number said in words from `start`, and the index just after it.
+    private static func spokenNumber(in tokens: [String], from start: Int) -> (value: Int, end: Int)? {
+        var thousands = 0, current = 0
+        /// The next word has to be below this to belong to the same number: after "hundred" up to 99, after "twenty" up to 9.
+        var room = 100
+        var index = start
+        // "a hundred", but not the "a" in "a coffee" or "a Thousand Island dressing".
+        if bare(tokens[start]) == "a", start + 1 < tokens.count, ["hundred", "thousand"].contains(tokens[start + 1].trimmingCharacters(in: .punctuationCharacters)) {
+            current = 1
+            index += 1
+        }
+        while index < tokens.count {
+            let word = bare(tokens[index])
+            if let value = smallNumbers[word], value < room, value > 0 || index == start {
+                current += value
+                room = value >= 20 ? 10 : 0
+            } else if word == "hundred", (1..<100).contains(current) {
+                current *= 100
+                room = 100
+            } else if word == "thousand", thousands == 0, current > 0 {
+                thousands = current * 1000
+                current = 0
+                room = 100
+            } else if word == "and", room == 100, index > start, endMark(tokens[index]) == nil,
+                      let rest = spokenNumber(in: tokens, from: index + 1), rest.value < 100, endsAmount(tokens, at: rest.end) {
+                return (thousands + current + rest.value, rest.end)
+            } else {
+                break
+            }
+            index += 1
+            if endMark(tokens[index - 1]) != nil { break }
+        }
+        return index > start ? (thousands + current, index) : nil
+    }
+
+    /// Whether a number that stops at `end` is a price. "A hundred and two shirts" is $100 and then two shirts.
+    private static func endsAmount(_ tokens: [String], at end: Int) -> Bool {
+        end >= tokens.count || endMark(tokens[end - 1]) != nil || afterAmount.contains(bare(tokens[end]))
+    }
+
+    private static func bare(_ token: String) -> String { token.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+    private static func endMark(_ token: String) -> String? { token.last.flatMap { $0.isPunctuation && $0 != "'" ? String($0) : nil } }
+    private static func isNumberWord(_ word: String) -> Bool { smallNumbers[word] != nil || word == "hundred" || word == "thousand" }
+
+    private static let smallNumbers = [
+        "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+        "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+        "seventeen": 17, "eighteen": 18, "nineteen": 19,
+        "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90]
+    private static let afterAmount: Set<String> = ["dollar", "dollars", "bucks", "usd", "at", "from", "for", "on", "each", "split", "with", "and", "plus", "then"]
 
     private static let knownStores = ["Trader Joe's", "Costco", "Whole Foods", "Target", "Walmart", "Safeway", "Kroger", "Aldi",
                                       "Sprouts", "H-E-B", "Publix", "Wegmans", "Instacart", "Amazon Fresh"]

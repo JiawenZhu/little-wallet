@@ -64,6 +64,36 @@ final class VoiceParserTests: XCTestCase {
         XCTAssertEqual(VoiceParser.parse("bread 3 dollars and 50 cents").lines, [.init(name: "Bread", cents: 350)])
     }
 
+    func testAmountsOverAHundredInWords() {
+        let said = ["two hundred fifty dollars": 25_000, "one hundred twenty five dollars": 12_500,
+                    "a hundred dollars": 10_000, "two thousand dollars": 200_000,
+                    "a hundred and fifty dollars": 15_000, "one hundred and five dollars": 10_500,
+                    "one thousand two hundred and thirty four dollars": 123_400, "nineteen hundred bucks": 190_000,
+                    "twelve thousand five hundred dollars": 1_250_000, "one hundred twenty-five dollars": 12_500,
+                    "two hundred dollars and fifty cents": 20_050]
+        for (text, cents) in said {
+            XCTAssertEqual(VoiceParser.parse(text).lines, [.init(name: "Payment", cents: cents)], text)
+        }
+        XCTAssertEqual(VoiceParser.amounts(in: "rent two thousand dollars and lamp a hundred and fifty dollars"), [200_000, 15_000])
+    }
+
+    func testAThousandWithAComma() {
+        XCTAssertEqual(VoiceParser.parse("$1,250 rent").lines, [.init(name: "Rent", cents: 125_000)])
+        XCTAssertEqual(VoiceParser.parse("Sofa $1,250.50 at Costco").lines, [.init(name: "Sofa", cents: 125_050)])
+        XCTAssertEqual(VoiceParser.amounts(in: "1,250 dollars"), [125_000])
+    }
+
+    func testAndStillSeparatesTwoThings() {
+        XCTAssertEqual(VoiceParser.parse("shoes one hundred and two shirts forty dollars").lines,
+                       [.init(name: "Shoes", cents: 10_000), .init(name: "Shirts", quantity: 2, cents: 4_000)])
+        XCTAssertEqual(VoiceParser.parse("jacket two hundred and socks ten dollars").lines,
+                       [.init(name: "Jacket", cents: 20_000), .init(name: "Socks", cents: 1_000)])
+        XCTAssertEqual(VoiceParser.parse("jacket for a hundred and fifty, socks ten dollars").lines,
+                       [.init(name: "Jacket", cents: 15_000), .init(name: "Socks", cents: 1_000)])
+        XCTAssertEqual(VoiceParser.numbersFromWords("a Thousand Island dressing"), "a Thousand Island dressing")
+        XCTAssertEqual(VoiceParser.numbersFromWords("twelve fifty"), "12 50")
+    }
+
     func testModelAnswersAreTidied() {
         let raw = VoicePlan(store: " ", lines: [.init(name: "avocados", quantity: 3, cents: 600), .init(name: "Nothing", cents: 0)],
                             people: ["me", "Kit", "Sam"])
